@@ -1,0 +1,27 @@
+load("@crates//:defs.bzl", "aliases", "all_crate_deps")
+load("@rules_rust//cargo:defs.bzl", "cargo_build_script")
+load("@rules_rust//rust:defs.bzl", "rust_binary", "rust_test")
+
+cargo_build_script(
+    name = "version",
+    srcs = ["build.rs"],
+    crate_root = "build.rs",
+    data = [".release-please-manifest.json"],
+    edition = "2024",
+    deps = all_crate_deps(build = True),
+)
+
+rust_binary(
+    name = "keymint",
+    srcs = glob(["src/**/*.rs"]),
+    aliases = aliases(),
+    crate_root = "src/main.rs",
+    edition = "2024",
+    deps = [":version"] + all_crate_deps(normal = True, proc_macro = True),
+)
+
+rust_test(
+    name = "keymint_test",
+    crate = ":keymint",
+    deps = all_crate_deps(normal_dev = True, proc_macro_dev = True),
+)

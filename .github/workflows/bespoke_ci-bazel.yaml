@@ -1,0 +1,23 @@
+name: ci-bazel
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-bazel-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  rust:
+    runs-on: ${{ fromJSON(vars.RUNNER_PROFILES)[vars.RUNNER_PROFILE].default }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install Bazel
+        run: bash scripts/install-ci-bazel.sh "$RUNNER_TEMP/bazel"
+      - name: Build and test Rust
+        run: '"$RUNNER_TEMP/bazel" test --jobs=3 --test_output=errors //:keymint //:keymint_test'
