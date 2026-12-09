@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.1](https://github.com/jr200-labs/keymint/compare/v2.1.0...v2.1.1) (2026-12-09)
+
+
+### Bug Fixes
+
+* restore Keymint JWT signing ([#175](https://github.com/jr200-labs/keymint/issues/175)) ([cf8b06f](https://github.com/jr200-labs/keymint/commit/cf8b06fdc3f1f707e493831e3ba00c1f29f3db6b))
+
 ## [2.1.0](https://github.com/jr200-labs/keymint/compare/v2.0.1...v2.1.0) (2026-12-09)
 
 
