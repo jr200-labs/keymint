@@ -3,6 +3,8 @@
 name: ci-rust
 on:
   pull_request:
+  push:
+    branches: [master, main]
   workflow_dispatch:
 permissions:
   contents: read
@@ -14,4 +16,6 @@ jobs:
   ci:
     uses: jr200-labs/github-action-templates/.github/workflows/ci_rust.yaml@master
     with:
+      bazel: true
       runner: ${{ fromJSON(vars.RUNNER_PROFILES)[vars.RUNNER_PROFILE].default }}
+      bazel-targets: '["//:keymint","//:keymint_test"]'
