@@ -548,8 +548,8 @@
           "REPO_MAPPING:rules_rust+,bazel_tools bazel_tools",
           "REPO_MAPPING:rules_rust+,rules_cc rules_cc+",
           "REPO_MAPPING:rules_rust+,rules_rust rules_rust+",
-          "FILE:@@//Cargo.lock d232fc1b76f153122b2175ad95d3418206a743ec7895655babc487cc5e47c049",
-          "FILE:@@//Cargo.toml 6e291a8053a0d6f18f963aab09e69d571d06b62b1af5a856d449970a27dc4b53"
+          "FILE:@@//Cargo.lock 58d8ce13c85c6b1d7ba7465fecde38bab5851906b3cddba628ec7c95be4db829",
+          "FILE:@@//Cargo.toml 2cdf54778b4da738204702421680938498581b7bc33a3e8069cd62ee303545e2"
         ],
         "generatedRepoSpecs": {
           "crates": {
