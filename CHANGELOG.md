@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.1.2](https://github.com/jr200-labs/keymint/compare/v2.1.1...v2.1.2) (2026-12-09)
+
+
+### Build System
+
+* compile the Keymint release image with Bazel ([#177](https://github.com/jr200-labs/keymint/issues/177)) ([4f0071f](https://github.com/jr200-labs/keymint/commit/4f0071f9c8d2d9c8b64a63ddd4b2c917a5954e59))
+
 ## [2.1.1](https://github.com/jr200-labs/keymint/compare/v2.1.0...v2.1.1) (2026-12-09)
 
 
