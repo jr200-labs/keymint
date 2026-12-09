@@ -1,5 +1,5 @@
 # renovate: datasource=docker depName=rust
-ARG RUST_VERSION=1.100.0
+ARG RUST_VERSION=1.100.1
 FROM rust:${RUST_VERSION}-alpine AS builder
 
 RUN apk add --no-cache build-base
