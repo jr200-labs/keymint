@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Build and export executable artifacts from a repository's release manifest.
+set -euo pipefail
+
+if (( $# != 1 )); then
+    printf 'Usage: %s OUTPUT_DIRECTORY\n' "$0" >&2
+    exit 2
+fi
+output=${1%/}
+if [[ -z "$output" || -e "$output" || -L "$output" ]]; then
+    printf 'Expected a new release output directory: %s\n' "$output" >&2
+    exit 2
+fi
+
+targets=()
+artifacts=()
+names=()
+declare -A seen=()
+while read -r label artifact name extra || [[ -n "$label" ]]; do
+    [[ -z "$label" || "$label" == \#* ]] && continue
+    if [[ ! "$label" =~ ^//[[:alnum:]_.+/\-]*:[[:alnum:]_.+\-]+$ ||
+          ! "$artifact" =~ ^[[:alnum:]_.+\-]+(/[[:alnum:]_.+\-]+)*$ ||
+          "/$artifact/" == */../* ||
+          ! "$name" =~ ^[[:alnum:]_][[:alnum:]_.+\-]*$ || -n "$extra" ]]; then
+        printf 'Invalid release artifact declaration in .bazel-release: %s %s %s\n' "$label" "$artifact" "$name" >&2
+        exit 2
+    fi
+    if [[ -n "${seen[$name]:-}" ]]; then
+        printf 'Duplicate release output name: %s\n' "$name" >&2
+        exit 2
+    fi
+    seen[$name]=1
+    targets+=("$label")
+    artifacts+=("$artifact")
+    names+=("$name")
+done < .bazel-release
+
+if (( ${#targets[@]} == 0 )); then
+    printf 'Declare at least one release artifact in .bazel-release.\n' >&2
+    exit 2
+fi
+
+args=(--compilation_mode=opt --lockfile_mode=error)
+if [[ -n "${SOURCE_REVISION:-}" ]]; then
+    args+=(--define="SOURCE_REVISION=$SOURCE_REVISION")
+fi
+bazel --batch build "${args[@]}" "${targets[@]}"
+for artifact in "${artifacts[@]}"; do
+    if [[ ! -f "bazel-bin/$artifact" || ! -x "bazel-bin/$artifact" ]]; then
+        printf 'Bazel did not produce the expected executable: %s\n' "$artifact" >&2
+        exit 1
+    fi
+done
+
+mkdir -p -- "$(dirname -- "$output")"
+stage=$(mktemp -d -- "${output%/}.XXXXXX")
+trap 'rm -rf -- "$stage"' EXIT
+for index in "${!artifacts[@]}"; do
+    install -m 0755 -- "bazel-bin/${artifacts[$index]}" "$stage/${names[$index]}"
+done
+# mktemp uses 0700. The export is read by the image's runtime user.
+chmod 0755 -- "$stage"
+mv -T -- "$stage" "$output"

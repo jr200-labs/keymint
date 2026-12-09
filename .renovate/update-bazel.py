@@ -24,7 +24,7 @@ for architecture in ("x86_64", "arm64"):
 Path(".bazel-checksums").write_text("".join(checksums))
 with tempfile.TemporaryDirectory(prefix="renovate-bazel-") as tmp:
     bazel = Path(tmp) / "bazel"
-    subprocess.run(["bash", "scripts/install-ci-bazel.sh", str(bazel)], check=True)
+    subprocess.run(["bash", ".shared/install-ci-bazel.sh", str(bazel)], check=True)
     subprocess.run(
         [str(bazel), "--batch", "mod", "deps", "--lockfile_mode=update"],
         check=True,
