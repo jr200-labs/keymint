@@ -112,7 +112,7 @@ pub fn credential_id(credential: &Value) -> Result<String> {
     let bytes = STANDARD
         .decode(id)
         .context("decode passkey credential ID")?;
-    Ok(format!("{:x}", Sha256::digest(bytes)))
+    Ok(data_encoding::HEXLOWER.encode(&Sha256::digest(bytes)))
 }
 
 #[derive(Serialize)]
