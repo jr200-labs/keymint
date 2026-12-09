@@ -40,7 +40,13 @@ if (( ${#targets[@]} == 0 )); then
     exit 2
 fi
 
+startup_args=(--batch)
 args=(--compilation_mode=opt --lockfile_mode=error)
+if [[ -r /run/secrets/gat_bazel_cache_rc ]]; then
+    startup_args+=(--bazelrc=/run/secrets/gat_bazel_cache_rc)
+elif [[ -n "${GAT_BAZEL_DISK_CACHE:-}" ]]; then
+    args+=(--disk_cache="$GAT_BAZEL_DISK_CACHE")
+fi
 if [[ -n "${SOURCE_REVISION:-}" ]]; then
     args+=(--define="SOURCE_REVISION=$SOURCE_REVISION")
 fi
@@ -58,9 +64,9 @@ if [[ -n "${GAT_BAZEL_TEST_TARGETS:-}" ]]; then
         args+=(--aspects=@rules_rust//rust:defs.bzl%rust_clippy_aspect
             --output_groups=+clippy_checks --@rules_rust//rust/settings:clippy_flag=-Dwarnings)
     fi
-    bazel --batch test "${args[@]}" --nobuild_tests_only --test_output=errors -- "${targets[@]}" "${test_targets[@]}"
+    bazel "${startup_args[@]}" test "${args[@]}" --nobuild_tests_only --test_output=errors -- "${targets[@]}" "${test_targets[@]}"
 else
-    bazel --batch build "${args[@]}" "${targets[@]}"
+    bazel "${startup_args[@]}" build "${args[@]}" "${targets[@]}"
 fi
 for artifact in "${artifacts[@]}"; do
     if [[ ! -f "bazel-bin/$artifact" || ! -x "bazel-bin/$artifact" ]]; then
