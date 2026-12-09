@@ -12,6 +12,8 @@ COPY .shared/install-ci-bazel.sh .shared/build-bazel-release.sh ./.shared/
 RUN bash .shared/install-ci-bazel.sh /usr/local/bin/bazel
 COPY .release-please-manifest.json .bazel-release build.rs ./
 COPY src ./src
+ARG GAT_BAZEL_TEST_TARGETS
+ARG GAT_BAZEL_CLIPPY
 RUN bash .shared/build-bazel-release.sh /out
 
 FROM debian:bookworm-slim
