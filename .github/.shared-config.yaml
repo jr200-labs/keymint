@@ -1,8 +1,10 @@
-ref: shared-v0.1.117
+ref: shared-v0.1.118
 workflows:
   - hygiene
   - rust
   - docker
+  - rust-release-image
+  - docker-ci
   - release
 rust-bazel-targets:
   - //:keymint

@@ -8,11 +8,11 @@ WORKDIR /usr/src/app
 
 COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
 COPY .bazelrc .bazelversion .bazel-checksums BUILD.bazel MODULE.bazel MODULE.bazel.lock ./
-COPY scripts/install-ci-bazel.sh /tmp/install-ci-bazel.sh
-RUN bash /tmp/install-ci-bazel.sh /usr/local/bin/bazel
-COPY .release-please-manifest.json build.rs ./
+COPY .shared/install-ci-bazel.sh .shared/build-bazel-release.sh ./.shared/
+RUN bash .shared/install-ci-bazel.sh /usr/local/bin/bazel
+COPY .release-please-manifest.json .bazel-release build.rs ./
 COPY src ./src
-RUN bazel --batch build --compilation_mode=opt //:keymint
+RUN bash .shared/build-bazel-release.sh /out
 
 FROM debian:bookworm-slim
 
@@ -26,7 +26,7 @@ RUN apt-get update \
     && groupadd --gid 1000 keymint \
     && useradd --uid 1000 --gid keymint --no-create-home --shell /usr/sbin/nologin keymint
 
-COPY --from=builder /usr/src/app/bazel-bin/keymint /usr/local/bin/keymint
+COPY --from=builder /out/keymint /usr/local/bin/keymint
 
 USER keymint
 RUN ["/usr/local/bin/keymint", "version"]
