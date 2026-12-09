@@ -14,7 +14,11 @@ COPY .release-please-manifest.json .bazel-release build.rs ./
 COPY src ./src
 ARG GAT_BAZEL_TEST_TARGETS
 ARG GAT_BAZEL_CLIPPY
-RUN bash .shared/build-bazel-release.sh /out
+ARG GAT_BAZEL_DISK_CACHE
+RUN --mount=type=cache,id=gat-bazel-disk-v1,target=/var/cache/gat-bazel \
+    --mount=type=secret,id=gat_bazel_cache_rc \
+    --mount=type=secret,id=gat_bazel_cache_ca,target=/etc/bazel-cache/ca.crt \
+    bash .shared/build-bazel-release.sh /out
 
 FROM debian:bookworm-slim
 

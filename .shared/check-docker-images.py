@@ -206,6 +206,9 @@ def seed_build(entry, tag, builder, revision, write):
         args = image_build_args(entry)
         if args:
             image['args'] = args
+        if secrets := bazel_cache_secrets():
+            image['secret'] = secrets
+            read_paths.extend(Path(secret['src']) for secret in secrets)
         image.setdefault('contexts', {})['gat-seed'] = 'target:seed'
         smoke_stage = entry.get('ci-seeded-smoke-target')
         if smoke_stage:
@@ -229,10 +232,21 @@ def seed_build(entry, tag, builder, revision, write):
         return True
 
 
+def bazel_cache_secrets():
+    if os.environ.get('GAT_BAZEL_REMOTE_CACHE') != 'true':
+        return []
+    return [
+        {'id': 'gat_bazel_cache_rc', 'src': '/etc/bazel-cache/remote.bazelrc'},
+        {'id': 'gat_bazel_cache_ca', 'src': '/etc/bazel-cache/ca.crt'},
+    ]
+
+
 def image_build_args(entry):
     args = {}
     if 'ci-revision-arg' in entry:
         args[entry['ci-revision-arg']] = checkout_revision()
+    if os.environ.get('GAT_BAZEL_DISK_CACHE') == 'true':
+        args['GAT_BAZEL_DISK_CACHE'] = '/var/cache/gat-bazel'
     if 'ci-bazel-test-targets' in entry:
         args['GAT_BAZEL_TEST_TARGETS'] = ' '.join(entry['ci-bazel-test-targets'])
         if entry.get('ci-bazel-clippy'):
@@ -263,6 +277,8 @@ def verify_image(index, entry):
             command.extend(['--build-context', context.strip()])
     for name, value in image_build_args(entry).items():
         command.extend(['--build-arg', f'{name}={value}'])
+    for secret in bazel_cache_secrets():
+        command.extend(['--secret', f"id={secret['id']},src={secret['src']}"])
     command.append(entry.get('context', '.'))
     builder_smoke_passed = False
     try:
