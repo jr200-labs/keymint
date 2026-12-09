@@ -3,4 +3,3 @@ images:
     dockerfile: docker/Dockerfile
     ci-bazel-test-targets: ["//:keymint_test"]
     ci-bazel-clippy: true
-ci-bazel-cache: true

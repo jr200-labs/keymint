@@ -16,28 +16,42 @@ targets=()
 artifacts=()
 names=()
 declare -A seen=()
-while read -r label artifact name extra || [[ -n "$label" ]]; do
-    [[ -z "$label" || "$label" == \#* ]] && continue
-    if [[ ! "$label" =~ ^//[[:alnum:]_.+/\-]*:[[:alnum:]_.+\-]+$ ||
-          ! "$artifact" =~ ^[[:alnum:]_.+\-]+(/[[:alnum:]_.+\-]+)*$ ||
-          "/$artifact/" == */../* ||
-          ! "$name" =~ ^[[:alnum:]_][[:alnum:]_.+\-]*$ || -n "$extra" ]]; then
-        printf 'Invalid release artifact declaration in .bazel-release: %s %s %s\n' "$label" "$artifact" "$name" >&2
-        exit 2
-    fi
-    if [[ -n "${seen[$name]:-}" ]]; then
-        printf 'Duplicate release output name: %s\n' "$name" >&2
-        exit 2
-    fi
-    seen[$name]=1
-    targets+=("$label")
-    artifacts+=("$artifact")
-    names+=("$name")
-done < .bazel-release
+read_manifest() {
+    local manifest=$1 prefix=$2 label artifact name extra
+    while read -r label artifact name extra || [[ -n "$label" ]]; do
+        [[ -z "$label" || "$label" == \#* ]] && continue
+        if [[ ! "$label" =~ ^//[[:alnum:]_.+/\-]*:[[:alnum:]_.+\-]+$ ||
+              ! "$artifact" =~ ^[[:alnum:]_.+\-]+(/[[:alnum:]_.+\-]+)*$ ||
+              "/$artifact/" == */../* ||
+              ! "$name" =~ ^[[:alnum:]_][[:alnum:]_.+\-]*$ || -n "$extra" ]]; then
+            printf 'Invalid release artifact declaration in %s: %s %s %s\n' "$manifest" "$label" "$artifact" "$name" >&2
+            exit 2
+        fi
+        name="$prefix$name"
+        if [[ -n "${seen[$name]:-}" ]]; then
+            printf 'Duplicate release output name: %s\n' "$name" >&2
+            exit 2
+        fi
+        seen[$name]=1
+        targets+=("$label")
+        artifacts+=("$artifact")
+        names+=("$name")
+    done < "$manifest"
+}
+
+read_manifest .bazel-release ""
 
 if (( ${#targets[@]} == 0 )); then
     printf 'Declare at least one release artifact in .bazel-release.\n' >&2
     exit 2
+fi
+
+if [[ "${GAT_BAZEL_CI_ARTIFACTS:-}" == 1 ]]; then
+    if [[ -n "${seen[ci]:-}" ]]; then
+        printf 'Release output name ci conflicts with CI artifacts.\n' >&2
+        exit 2
+    fi
+    read_manifest .bazel-ci-artifacts ci/
 fi
 
 startup_args=(--batch)
@@ -79,7 +93,7 @@ mkdir -p -- "$(dirname -- "$output")"
 stage=$(mktemp -d -- "${output%/}.XXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
 for index in "${!artifacts[@]}"; do
-    install -m 0755 -- "bazel-bin/${artifacts[$index]}" "$stage/${names[$index]}"
+    install -D -m 0755 -- "bazel-bin/${artifacts[$index]}" "$stage/${names[$index]}"
 done
 # mktemp uses 0700. The export is read by the image's runtime user.
 chmod 0755 -- "$stage"

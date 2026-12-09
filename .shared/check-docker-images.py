@@ -17,6 +17,7 @@ from gat_seed import bake_target, build_with_seed, probe_seed, seed_inputs_match
 RUST_BAZEL_SEED_INPUTS = (
     '.bazel-checksums',
     '.bazel-release',
+    '.bazel-ci-artifacts',
     '.bazelignore',
     '.bazelrc',
     '.bazelversion',
@@ -101,6 +102,20 @@ def image_plan(data=None):
             not isinstance(entry['ci-bazel-clippy'], bool) or 'ci-bazel-test-targets' not in entry
         ):
             raise ValueError('ci-bazel-clippy requires ci-bazel-test-targets and must be a boolean')
+        if 'ci-bazel-artifacts' in entry:
+            if type(entry['ci-bazel-artifacts']) is not bool:
+                raise ValueError('ci-bazel-artifacts must be a boolean')
+            if entry['ci-bazel-artifacts']:
+                if not entry.get('ci-bazel-test-targets') or not entry.get('ci-build-target'):
+                    raise ValueError('ci-bazel-artifacts requires ci-bazel-test-targets and ci-build-target')
+                if not re.search(r'^ARG GAT_BAZEL_CI_ARTIFACTS[ \t]*$', dockerfile, re.MULTILINE):
+                    raise ValueError('declare ARG GAT_BAZEL_CI_ARTIFACTS in the Bazel builder stage')
+                if 'ci-seed-inputs' in entry and 'ci-seeded-smoke-target' not in entry:
+                    raise ValueError('seeded CI artifacts require ci-seeded-smoke-target')
+        if 'ci-build-target' in entry:
+            stage = entry['ci-build-target']
+            if entry.get('ci-external') or not isinstance(stage, str) or not re.fullmatch(r'[a-z][a-z0-9_-]*', stage):
+                raise ValueError('ci-build-target must name a Dockerfile stage for a locally checked image')
         smoke = entry.get('smoke-test')
         if smoke is not None and (
             not isinstance(smoke, list) or not smoke
@@ -251,6 +266,8 @@ def image_build_args(entry):
         args['GAT_BAZEL_TEST_TARGETS'] = ' '.join(entry['ci-bazel-test-targets'])
         if entry.get('ci-bazel-clippy'):
             args['GAT_BAZEL_CLIPPY'] = '1'
+    if entry.get('ci-bazel-artifacts'):
+        args['GAT_BAZEL_CI_ARTIFACTS'] = '1'
     return args
 
 
@@ -272,6 +289,8 @@ def verify_image(index, entry):
         return
     tag = f'gat-ci:{uuid.uuid4().hex}'
     command = build_command(entry, tag, index)
+    if 'ci-build-target' in entry:
+        command.extend(['--target', entry['ci-build-target']])
     for context in entry.get('build_contexts', '').splitlines():
         if context.strip():
             command.extend(['--build-context', context.strip()])
