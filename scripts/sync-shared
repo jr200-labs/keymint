@@ -141,6 +141,9 @@ fetch_workflow() {
             rm -f "$staged"
             return 1
         fi
+        if [[ "$workflow" = ci-docker && "$rust_bazel_image_ci" == true ]]; then
+            yq -i '.on.push.branches = ["master", "main"]' "$staged" || return 1
+        fi
         if (( timeout > 0 )); then
             TIMEOUT_MINUTES="$timeout" yq -i '.jobs.ci.with.["timeout-minutes"] = env(TIMEOUT_MINUTES)' "$staged" || return 1
         fi
@@ -159,6 +162,9 @@ fetch_workflow() {
             bazel=$(yq -r '.["rust-bazel"]' "$CONFIG") || return 1
         else
             bazel=true
+        fi
+        if [[ "$rust_bazel_image_ci" == true ]]; then
+            yq -i '.jobs.ci.with."format-only" = true' "$staged" || return 1
         fi
         if [[ "$bazel" == false ]]; then
             yq -i '.jobs.ci.with.bazel = false' "$staged" || return 1
@@ -385,6 +391,21 @@ if ! WORKFLOWS=$(resolve_workflows); then
     exit 0
 fi
 [ -z "$WORKFLOWS" ] && die "no workflows resolved"
+
+# A Rust image that owns Bazel testing and Clippy replaces the host-side
+# compile. Other images can run Bazel tests without changing Rust CI.
+rust_bazel_image_ci=false
+if has_resolved_workflow ci-rust && [[ -f .github/images.yaml ]] &&
+        yq -e '.images[] | select(has("ci-bazel-test-targets") and .["ci-bazel-clippy"] == true)' .github/images.yaml >/dev/null; then
+    has_resolved_workflow ci-docker || die "Bazel image CI requires the docker-ci group"
+    if yq -e '.["rust-bazel"] == false' "$CONFIG" >/dev/null; then
+        die "Bazel image CI requires rust-bazel to be enabled"
+    fi
+    if yq -e '(.["docker-ci-paths-ignore"] // []) | length > 0' "$CONFIG" >/dev/null; then
+        die "Bazel image CI requires Docker CI on every pull request"
+    fi
+    rust_bazel_image_ci=true
+fi
 
 # Resolve optional repository-relative supporting files declared by groups.
 resolve_files() {

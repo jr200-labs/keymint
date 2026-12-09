@@ -81,6 +81,26 @@ def image_plan(data=None):
             and re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]*', entry['ci-revision-arg'])
         ):
             raise ValueError('ci-revision-arg must name a Docker build argument')
+        if 'ci-bazel-test-targets' in entry:
+            targets = entry['ci-bazel-test-targets']
+            if (not isinstance(targets, list) or not targets or any(
+                not isinstance(target, str) or not re.fullmatch(r'//[A-Za-z0-9_./:+,@-]+', target)
+                for target in targets
+            )):
+                raise ValueError('ci-bazel-test-targets must be a nonempty list of Bazel target patterns')
+            if entry.get('ci-external'):
+                raise ValueError('externally checked images cannot request Bazel tests')
+            dockerfile = Path(entry.get('dockerfile', 'Dockerfile')).read_text()
+            if not re.search(r'^ARG GAT_BAZEL_TEST_TARGETS[ \t]*$', dockerfile, re.MULTILINE):
+                raise ValueError('declare ARG GAT_BAZEL_TEST_TARGETS in the Bazel builder stage')
+            if entry.get('ci-bazel-clippy') and not re.search(
+                r'^ARG GAT_BAZEL_CLIPPY[ \t]*$', dockerfile, re.MULTILINE
+            ):
+                raise ValueError('declare ARG GAT_BAZEL_CLIPPY in the Bazel builder stage')
+        if 'ci-bazel-clippy' in entry and (
+            not isinstance(entry['ci-bazel-clippy'], bool) or 'ci-bazel-test-targets' not in entry
+        ):
+            raise ValueError('ci-bazel-clippy requires ci-bazel-test-targets and must be a boolean')
         smoke = entry.get('smoke-test')
         if smoke is not None and (
             not isinstance(smoke, list) or not smoke
@@ -183,8 +203,9 @@ def seed_build(entry, tag, builder, revision, write):
             print(f'Prepared immutable base seed for {revision}.', flush=True)
             return True
         image = definitions['image']
-        if 'ci-revision-arg' in entry:
-            image['args'] = {entry['ci-revision-arg']: checkout_revision()}
+        args = image_build_args(entry)
+        if args:
+            image['args'] = args
         image.setdefault('contexts', {})['gat-seed'] = 'target:seed'
         smoke_stage = entry.get('ci-seeded-smoke-target')
         if smoke_stage:
@@ -208,6 +229,17 @@ def seed_build(entry, tag, builder, revision, write):
         return True
 
 
+def image_build_args(entry):
+    args = {}
+    if 'ci-revision-arg' in entry:
+        args[entry['ci-revision-arg']] = checkout_revision()
+    if 'ci-bazel-test-targets' in entry:
+        args['GAT_BAZEL_TEST_TARGETS'] = ' '.join(entry['ci-bazel-test-targets'])
+        if entry.get('ci-bazel-clippy'):
+            args['GAT_BAZEL_CLIPPY'] = '1'
+    return args
+
+
 def checkout_revision():
     return subprocess.check_output(['git', 'rev-parse', 'HEAD'], text=True).strip()
 
@@ -229,8 +261,8 @@ def verify_image(index, entry):
     for context in entry.get('build_contexts', '').splitlines():
         if context.strip():
             command.extend(['--build-context', context.strip()])
-    if 'ci-revision-arg' in entry:
-        command.extend(['--build-arg', f"{entry['ci-revision-arg']}={checkout_revision()}"])
+    for name, value in image_build_args(entry).items():
+        command.extend(['--build-arg', f'{name}={value}'])
     command.append(entry.get('context', '.'))
     builder_smoke_passed = False
     try:

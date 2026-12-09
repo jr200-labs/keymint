@@ -18,4 +18,4 @@ jobs:
     with:
       bazel: true
       runner: ${{ fromJSON(vars.RUNNER_PROFILES)[vars.RUNNER_PROFILE].default }}
-      bazel-targets: '["//:keymint","//:keymint_test"]'
+      format-only: true

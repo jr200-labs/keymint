@@ -1,0 +1,5 @@
+images:
+  - name: keymint
+    dockerfile: docker/Dockerfile
+    ci-bazel-test-targets: ["//:keymint_test"]
+    ci-bazel-clippy: true

@@ -44,7 +44,24 @@ args=(--compilation_mode=opt --lockfile_mode=error)
 if [[ -n "${SOURCE_REVISION:-}" ]]; then
     args+=(--define="SOURCE_REVISION=$SOURCE_REVISION")
 fi
-bazel --batch build "${args[@]}" "${targets[@]}"
+# The image verifier passes test patterns through the builder stage's ARGs.
+# Test and export under the same Bazel configuration.
+if [[ -n "${GAT_BAZEL_TEST_TARGETS:-}" ]]; then
+    read -r -a test_targets <<< "$GAT_BAZEL_TEST_TARGETS"
+    for target in "${test_targets[@]}"; do
+        if [[ ! "$target" =~ ^//[A-Za-z0-9_./:+,@-]+$ ]]; then
+            printf 'Invalid Bazel test target: %s\n' "$target" >&2
+            exit 1
+        fi
+    done
+    if [[ "${GAT_BAZEL_CLIPPY:-}" == 1 ]]; then
+        args+=(--aspects=@rules_rust//rust:defs.bzl%rust_clippy_aspect
+            --output_groups=+clippy_checks --@rules_rust//rust/settings:clippy_flag=-Dwarnings)
+    fi
+    bazel --batch test "${args[@]}" --nobuild_tests_only --test_output=errors -- "${targets[@]}" "${test_targets[@]}"
+else
+    bazel --batch build "${args[@]}" "${targets[@]}"
+fi
 for artifact in "${artifacts[@]}"; do
     if [[ ! -f "bazel-bin/$artifact" || ! -x "bazel-bin/$artifact" ]]; then
         printf 'Bazel did not produce the expected executable: %s\n' "$artifact" >&2
