@@ -1,5 +1,26 @@
 # Changelog
 
+## [2.1.0](https://github.com/jr200-labs/keymint/compare/v2.0.1...v2.1.0) (2026-12-09)
+
+
+### Features
+
+* **deps:** update rust crate jsonwebtoken to v12 ([#165](https://github.com/jr200-labs/keymint/issues/165)) ([f628ae5](https://github.com/jr200-labs/keymint/commit/f628ae5659f4850d5431afd38263690df2b5e83f))
+
+
+### Bug Fixes
+
+* **deps:** complete Keymint reqwest 0.13 upgrade ([#173](https://github.com/jr200-labs/keymint/issues/173)) ([8892f38](https://github.com/jr200-labs/keymint/commit/8892f380fe35d1fd0c58302ae7912eba8a2d974f))
+* **deps:** repair Keymint dependency updates ([#172](https://github.com/jr200-labs/keymint/issues/172)) ([a32b337](https://github.com/jr200-labs/keymint/commit/a32b3376153d894d7e852bba65c2c34b027d9b15))
+* **deps:** update dependency jr200-labs/github-action-templates to shared-v0.1.107 ([#166](https://github.com/jr200-labs/keymint/issues/166)) ([10988a8](https://github.com/jr200-labs/keymint/commit/10988a8b6de13be9412b2c05b0024401824dc242))
+
+
+### Build System
+
+* **bazel:** build and test Keymint in CI ([#170](https://github.com/jr200-labs/keymint/issues/170)) ([071a40f](https://github.com/jr200-labs/keymint/commit/071a40fbbd08d04425dcab455973c13d5a27891e))
+* disable Rust debug info in development and tests ([#167](https://github.com/jr200-labs/keymint/issues/167)) ([65bd68f](https://github.com/jr200-labs/keymint/commit/65bd68f003e4abf616873cc14c542217943a2a46))
+* move Keymint Rust images to slim Bookworm ([#174](https://github.com/jr200-labs/keymint/issues/174)) ([343bab6](https://github.com/jr200-labs/keymint/commit/343bab6823c0bdada6d180137336c0a0edda94ca))
+
 ## [2.0.1](https://github.com/jr200-labs/keymint/compare/v2.0.0...v2.0.1) (2026-11-28)
 
 
