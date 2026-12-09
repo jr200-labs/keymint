@@ -229,3 +229,21 @@ pub async fn exchange(
     );
     Ok(token)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn jwt_signing_provider_is_available() {
+        let key = EncodingKey::from_secret(b"keymint test fixture. never used in production.")
+            .expect("construct test key");
+        let claims = Claims {
+            iat: 1,
+            exp: 2,
+            iss: 3,
+        };
+
+        encode(&Header::new(Algorithm::HS256), &claims, &key).expect("sign test JWT");
+    }
+}
