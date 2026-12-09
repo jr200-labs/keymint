@@ -101,16 +101,13 @@ impl Broker {
         ))
         .context("invalid Kubernetes API address")?;
         let ca = std::fs::read(SA_CA).context("read service account CA")?;
-        let mut builder = Client::builder()
-            .tls_built_in_root_certs(false)
+        let roots = Certificate::from_pem_bundle(&ca).context("parse service account CA")?;
+        ensure!(!roots.is_empty(), "service account CA has no certificates");
+        let builder = Client::builder()
+            .tls_certs_only(roots)
             .no_proxy()
             .redirect(reqwest::redirect::Policy::none())
             .timeout(Duration::from_secs(10));
-        let roots = Certificate::from_pem_bundle(&ca).context("parse service account CA")?;
-        ensure!(!roots.is_empty(), "service account CA has no certificates");
-        for root in roots {
-            builder = builder.add_root_certificate(root);
-        }
         std::fs::metadata(SA_TOKEN).context("stat service account token")?;
         let journal =
             Journal::open(&config.emergency_state_file).context("open emergency journal")?;
