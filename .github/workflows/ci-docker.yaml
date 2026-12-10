@@ -15,3 +15,4 @@ jobs:
     uses: jr200-labs/github-action-templates/.github/workflows/ci_docker.yaml@master
     with:
       runner: ${{ fromJSON(vars.RUNNER_PROFILES)[vars.RUNNER_PROFILE].default }}
+      rust-format: true
