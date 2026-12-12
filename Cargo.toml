@@ -7,7 +7,7 @@ publish = false
 
 [dependencies]
 anyhow = "1.0.105"
-chrono = { version = "0.4.45", features = ["serde"] }
+chrono = { version = "0.4.46", features = ["serde"] }
 clap = { version = "4.6.10", features = ["derive"] }
 humantime = "2.4.0"
 jsonwebtoken = { version = "12.0.0", features = ["rust_crypto"] }
@@ -15,10 +15,10 @@ reqwest = { version = "0.13.5", default-features = false, features = ["form", "j
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
 serde_yaml = "0.9.34"
-tokio = { version = "1.54.1", features = ["fs", "io-util", "macros", "process", "rt-multi-thread", "time", "net", "signal", "sync"] }
+tokio = { version = "1.54.2", features = ["fs", "io-util", "macros", "process", "rt-multi-thread", "time", "net", "signal", "sync"] }
 zeroize = "1.9.2"
 base64 = "0.23.1"
-rusqlite = { version = "0.43.0", features = ["bundled"] }
+rusqlite = { version = "0.44.0", features = ["bundled"] }
 sha2 = "0.11.3"
 tempfile = "3.27.0"
 axum = "0.8.9"
@@ -27,7 +27,7 @@ ring = "0.17.14"
 data-encoding = "2.11.1"
 subtle = "2.6.1"
 crypto_box = { version = "0.9.1", features = ["seal"] }
-webauthn-rs-core = "=0.6.2"
+webauthn-rs-core = "=0.6.3"
 serde_cbor_2 = "0.13"
 qrcode = { version = "0.15.0", default-features = false }
 png = "0.18.1"
