@@ -140,8 +140,8 @@ def verify_rust(config, entries):
     dockerfile = Path('Dockerfile')
     uses_shared_builder = dockerfile.is_file() and shared_stage in dockerfile.read_text().splitlines()
     if uses_shared_builder and (image or os.environ.get('GITHUB_ACTIONS') == 'true'):
-        if not re.fullmatch(r'zot-ghcr\.zot-cache\.svc:5001/build-tools/gat/rust@sha256:[a-f0-9]{64}', image):
-            raise ValueError('The shared Rust builder requires a deployed Zot digest')
+        if not re.fullmatch(r'[a-z0-9]+(?:[.-][a-z0-9]+)*(?::[0-9]{1,5})?/jr200-labs/gat-rust-builder@sha256:[a-f0-9]{64}', image):
+            raise ValueError('The shared Rust builder requires the published release digest')
         rust_inputs.update(target='ci-rust-inputs-prebuilt', args={'GAT_RUST_BUILDER': image})
 
     graph = {'inputs': rust_inputs,
