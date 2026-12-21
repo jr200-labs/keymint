@@ -1,5 +1,22 @@
 # Changelog
 
+## [2.2.0](https://github.com/jr200-labs/keymint/compare/v2.1.2...v2.2.0) (2026-12-21)
+
+
+### Features
+
+* register encrypted GitHub App credentials with scoped workload access ([#194](https://github.com/jr200-labs/keymint/issues/194)) ([f2bb1e9](https://github.com/jr200-labs/keymint/commit/f2bb1e9940925a458033bb57263e7bc5e16b36a0))
+
+
+### Bug Fixes
+
+* **build:** refresh the Bzlmod lockfile for rules_rust 0.76.0 ([#188](https://github.com/jr200-labs/keymint/issues/188)) ([8933f20](https://github.com/jr200-labs/keymint/commit/8933f20c0f8b098c21c2585aa91534d1dc0a3f9e))
+* **deps:** update dependency bazel to v9.4.0 ([#186](https://github.com/jr200-labs/keymint/issues/186)) ([b94e68f](https://github.com/jr200-labs/keymint/commit/b94e68f92e8ac49b140ea914141d416c8a59ef55))
+* **deps:** update dependency jr200-labs/github-action-templates to shared-v0.1.152 ([#189](https://github.com/jr200-labs/keymint/issues/189)) ([b8892da](https://github.com/jr200-labs/keymint/commit/b8892da60a2293037ce6e95297b9d974fe321564))
+* **deps:** update github-actions ([#190](https://github.com/jr200-labs/keymint/issues/190)) ([7bd9ce9](https://github.com/jr200-labs/keymint/commit/7bd9ce9d6de18087d64cd389413d3dc6cf77aebb))
+* **deps:** update peter-evans/create-pull-request action to v8.1.4 ([#184](https://github.com/jr200-labs/keymint/issues/184)) ([6506931](https://github.com/jr200-labs/keymint/commit/6506931ad7560e1698f5ed15e3824226ccf62c5d))
+* **deps:** update rust dependencies ([#185](https://github.com/jr200-labs/keymint/issues/185)) ([c4f6731](https://github.com/jr200-labs/keymint/commit/c4f6731385f165c3894773da5c3b5107a3534ebc))
+
 ## [2.1.2](https://github.com/jr200-labs/keymint/compare/v2.1.1...v2.1.2) (2026-12-09)
 
 
