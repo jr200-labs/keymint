@@ -11,6 +11,7 @@ mod metrics;
 mod mint;
 mod operations;
 mod passkeys;
+mod registry;
 mod release;
 mod server;
 mod telegram;

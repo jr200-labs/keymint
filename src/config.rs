@@ -10,7 +10,9 @@ use std::{
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
+    #[serde(default)]
     pub keys: BTreeMap<String, Key>,
+    pub registry: Option<crate::registry::Registry>,
     #[serde(default)]
     pub release_keys: BTreeMap<String, crate::release::Key>,
     #[serde(default)]
@@ -103,13 +105,28 @@ impl Config {
     }
 
     pub fn parse(contents: &[u8]) -> Result<Self> {
-        let config: Self = serde_yaml::from_slice(contents).context("config: parse")?;
+        let mut config: Self = serde_yaml::from_slice(contents).context("config: parse")?;
+        if let Some(r) = &mut config.registry {
+            for grant in &r.grants {
+                ensure!(
+                    !grant.keys.is_empty()
+                        && grant.keys.iter().all(|k| r.binding(k).is_some())
+                        && grant.permissions.is_some()
+                        && grant.emergency_profiles.is_empty()
+                        && grant.release_keys.is_empty(),
+                    "registry grants require registered aliases and a permission ceiling"
+                );
+            }
+            config.allowlist.append(&mut r.grants);
+        }
         config.validate().context("config: validate")?;
         Ok(config)
     }
 
     fn validate(&self) -> Result<()> {
-        ensure!(!self.keys.is_empty(), "no keys defined");
+        if let Some(r) = &self.registry {
+            r.validate(&self.keys)?;
+        }
         for (name, key) in &self.keys {
             ensure!(!name.is_empty(), "key name must be non-empty");
             ensure!(key.app_id != 0, "key {name:?}: app_id is required");
@@ -158,7 +175,11 @@ impl Config {
             }
             for key in &entry.keys {
                 ensure!(
-                    self.keys.contains_key(key),
+                    self.keys.contains_key(key)
+                        || self
+                            .registry
+                            .as_ref()
+                            .is_some_and(|r| r.binding(key).is_some()),
                     "allowlist[{index}]: unknown key {key:?} (not in keys map)"
                 );
                 if let Some(previous_restricted) =
