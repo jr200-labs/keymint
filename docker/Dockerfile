@@ -12,8 +12,8 @@ COPY .shared/install-ci-bazel.sh .shared/build-bazel-release.sh ./.shared/
 RUN bash .shared/install-ci-bazel.sh /usr/local/bin/bazel
 COPY .release-please-manifest.json .bazel-release build.rs ./
 COPY src ./src
-ARG GAT_BAZEL_TEST_TARGETS
-ARG GAT_BAZEL_CLIPPY
+ARG GAT_BAZEL_TEST_TARGETS=//:keymint_test
+ARG GAT_BAZEL_CLIPPY=1
 ARG GAT_BAZEL_DISK_CACHE
 RUN --mount=type=cache,id=gat-bazel-disk-v1,target=/var/cache/gat-bazel \
     --mount=type=secret,id=gat_bazel_cache_rc \

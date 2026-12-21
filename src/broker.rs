@@ -92,6 +92,14 @@ impl InstallationBroker {
                 .await
                 .context("mint: read mounted private key")?,
         );
+        self.mint_with_key(key, scope, pem).await
+    }
+    pub async fn mint_with_key(
+        &self,
+        key: &Key,
+        scope: &Scope,
+        pem: Zeroizing<Vec<u8>>,
+    ) -> Result<Token> {
         let identity = serde_json::to_vec(&(
             key.app_id,
             key.install_id,

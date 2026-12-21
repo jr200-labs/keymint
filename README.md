@@ -530,3 +530,41 @@ A successful redemption returns HTTP 204 and records consumption in the
 durable emergency journal. Expiry, revocation and restart invalidate live
 grants. The calling workload owns task authentication, upstream dispatch
 and receipt recovery.
+
+## Register applications at runtime
+
+The optional `registry` section lets an installer submit an encrypted GitHub
+App registration. The broker checks the App with GitHub and stores ciphertext
+and verified installation IDs on persistent storage. The age identity belongs
+on a separate, read-only volume. Back up both independently.
+
+```yaml
+registry:
+  database: /data/registrations.db
+  identity_file: /keys/identity
+  administrators: [system:serviceaccount:setup:installer]
+  apps:
+    example-reader:
+      owner: example
+      permissions: {metadata: read}
+      events: [repository]
+      installations: {example: reader-example}
+      registrars: [system:serviceaccount:setup:registrar]
+  grants:
+    - subject: system:serviceaccount:apps:reader
+      keys: [reader-example]
+      permissions: {metadata: read}
+```
+
+Use the existing workload bearer authentication on
+`POST /v1/registrations/{slug}`. Send JSON with an `action` of `status`,
+`register` or `refresh`. Registration takes a base64 `bundle` of age-encrypted
+JSON containing id, slug, owner, client_id and pem. Refresh checks GitHub again.
+Set `app_id` to pin an existing App. List organisations with selected repository
+access in `selected` and restrict their token grants with `repositories`.
+Installations awaiting approval have no usable token binding.
+
+Only administrators can request `backup` (ciphertext), `rotate` (new bundle)
+or `revoke`. The latter two require the current numeric `revision` from status.
+Revocation disables local issuance. Retire the corresponding key on GitHub too.
+Neither administrator nor registrar access grants permission to mint tokens.

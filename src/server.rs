@@ -421,6 +421,7 @@ fn routes(state: Arc<Broker>) -> Router {
         .route("/readyz", get(readiness))
         .route("/healthz", get(readiness))
         .route("/token/{key}", post(mint_handler))
+        .route("/v1/registrations/{app}", post(registration))
         .route("/emergency/events", get(emergency_events))
         .route("/emergency/profiles", get(emergency_profiles))
         .route("/emergency/sessions", post(emergency_create))
@@ -1444,10 +1445,6 @@ async fn mint_request(
                 format!("subject {subject:?} not permitted to mint key {key_name:?}"),
             )
         })?;
-    let key = config
-        .keys
-        .get(&key_name)
-        .ok_or_else(|| ApiError(StatusCode::NOT_FOUND, format!("key {key_name:?} not found")))?;
     let data = body::to_bytes(request.into_body(), 8192)
         .await
         .map_err(|_| {
@@ -1472,7 +1469,24 @@ async fn mint_request(
             "token scope is outside the workload allowlist".into(),
         ));
     }
-    match broker.installation.mint(key, &scope).await {
+    let result = if let Some(key) = config.keys.get(&key_name) {
+        broker.installation.mint(key, &scope).await
+    } else {
+        let unavailable = || {
+            ApiError(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "registration unavailable".into(),
+            )
+        };
+        let (key, pem) = config
+            .registry
+            .as_ref()
+            .ok_or_else(unavailable)?
+            .credential(&key_name)
+            .map_err(|_| unavailable())?;
+        broker.installation.mint_with_key(&key, &scope, pem).await
+    };
+    match result {
         Ok(token) => {
             use sha2::{Digest, Sha256};
             let fingerprint =
@@ -1507,6 +1521,38 @@ async fn mint_request(
             "mint failed".into(),
         )),
     }
+}
+
+async fn registration(
+    State(broker): State<Arc<Broker>>,
+    Path(app): Path<String>,
+    request: Request,
+) -> Result<Response, ApiError> {
+    let subject = authenticate(&broker, request.headers()).await?;
+    let config = broker.config();
+    let denied = || ApiError(StatusCode::FORBIDDEN, "registration denied".into());
+    let store = config.registry.as_ref().ok_or_else(denied)?;
+    let admin = store.administrators.contains(&subject);
+    if !admin
+        && !store
+            .apps
+            .get(&app)
+            .is_some_and(|spec| spec.registrars.contains(&subject))
+    {
+        return Err(denied());
+    }
+    let bytes = body::to_bytes(request.into_body(), 65536)
+        .await
+        .map_err(|_| denied())?;
+    let op = serde_json::from_slice(&bytes).map_err(|_| denied())?;
+    let result = store.handle(&app, op, admin).await.map_err(|_| {
+        ApiError(
+            StatusCode::CONFLICT,
+            "check registration identity, access and revision".into(),
+        )
+    })?;
+    tracing::info!(%app,%subject,"registration request completed");
+    Ok(([(header::CACHE_CONTROL, "no-store")], Json(result)).into_response())
 }
 
 #[cfg(test)]
