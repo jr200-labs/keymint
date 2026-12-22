@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.0.2](https://github.com/jr200-labs/keymint/compare/v3.0.1...v3.0.2) (2026-12-22)
+
+
+### Bug Fixes
+
+* translate repository Variables scopes for GitHub token requests ([#201](https://github.com/jr200-labs/keymint/issues/201)) ([29a43c5](https://github.com/jr200-labs/keymint/commit/29a43c5bab26017e5b717404d98600215dba4cda))
+
 ## [3.0.1](https://github.com/jr200-labs/keymint/compare/v3.0.0...v3.0.1) (2026-12-22)
 
 
