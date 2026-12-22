@@ -176,13 +176,13 @@ impl Registry {
         c.commit()?;
         Ok(())
     }
-    fn identities(&self) -> Result<Vec<age::x25519::Identity>> {
+    fn identities(&self) -> Result<Vec<age::pq::Identity>> {
         let text = Zeroizing::new(std::fs::read_to_string(&self.identity_file)?);
         let keys = text
             .lines()
             .map(|s| {
                 s.trim()
-                    .parse::<age::x25519::Identity>()
+                    .parse::<age::pq::Identity>()
                     .map_err(|_| anyhow::anyhow!("invalid registry identity"))
             })
             .collect::<Result<Vec<_>>>()?;
@@ -393,7 +393,7 @@ mod tests {
     #[tokio::test]
     async fn encrypted_restart_and_revocation() {
         let dir = tempfile::tempdir().unwrap();
-        let identity = age::x25519::Identity::generate();
+        let identity = age::pq::Identity::generate();
         let path = dir.path().join("identity");
         std::fs::write(&path, identity.to_string().expose_secret()).unwrap();
         let cfg = json!({"database":dir.path().join("registry"),"identity_file":path,"apps":{"example":{"owner":"sample","permissions":{"metadata":"read"},"installations":{"org":"token-one"}}}});
@@ -444,8 +444,8 @@ mod tests {
     #[tokio::test]
     async fn rekey_requires_mounted_recipient_and_complete_inventory() {
         let d = tempfile::tempdir().unwrap();
-        let old = age::x25519::Identity::generate();
-        let new = age::x25519::Identity::generate();
+        let old = age::pq::Identity::generate();
+        let new = age::pq::Identity::generate();
         let path = d.path().join("identity");
         std::fs::write(&path, old.to_string().expose_secret()).unwrap();
         let r:Registry=serde_json::from_value(json!({"database":d.path().join("db"),"identity_file":path,"apps":{"example":{"owner":"sample","permissions":{"metadata":"read"},"installations":{"org":"example"}}}})).unwrap();

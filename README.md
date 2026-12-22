@@ -539,6 +539,14 @@ App registration. The broker checks the App with GitHub and stores ciphertext
 and verified installation IDs on persistent storage. The age identity belongs
 on a separate, read-only volume. Back up both independently.
 
+Use a post-quantum age identity generated with `age-keygen -pq` or by
+the installer. Give registrars only its public recipient. This release
+requires post-quantum identities for all records and both sides of a
+rotation. Before upgrading an existing registry, pause writes and convert
+a backup of its database and encrypted bundles offline. Verify every record
+with the new key and switch the database, mounted key and registrar
+recipients together. Replacing the mounted key alone makes records unreadable.
+
 ```yaml
 registry:
   database: /data/registrations.db
