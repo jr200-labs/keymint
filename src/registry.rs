@@ -326,6 +326,22 @@ impl Registry {
         Ok(meta)
     }
 }
+// The policy uses "variables" for repository-scoped Actions variables.
+fn policy_permissions(value: &Value) -> Result<Value> {
+    let mut permissions = value
+        .as_object()
+        .context("GitHub omitted app permissions")?
+        .clone();
+    if let Some(level) = permissions.remove("actions_variables") {
+        ensure!(
+            permissions.get("variables").is_none_or(|old| old == &level),
+            "conflicting repository Variables permissions from GitHub"
+        );
+        permissions.insert("variables".into(), level);
+    }
+    Ok(Value::Object(permissions))
+}
+
 async fn verify(secret: &Secret, spec: &App, revision: i64) -> Result<Value> {
     let now = chrono::Utc::now().timestamp();
     let jwt = Zeroizing::new(encode(
@@ -345,8 +361,9 @@ async fn verify(secret: &Secret, spec: &App, revision: i64) -> Result<Value> {
             .send()
     };
     let app: Value = get("/app").await?.error_for_status()?.json().await?;
+    let permissions = policy_permissions(&app["permissions"])?;
     ensure!(
-        app["permissions"] == json!(spec.permissions)
+        permissions == json!(spec.permissions)
             && app["id"] == secret.id
             && app["slug"] == secret.slug
             && app["client_id"] == secret.client_id
@@ -376,7 +393,7 @@ async fn verify(secret: &Secret, spec: &App, revision: i64) -> Result<Value> {
                 }
             && serde_json::from_value::<BTreeSet<String>>(v["events"].clone())
                 .is_ok_and(|e| e == spec.events)
-            && v["permissions"] == app["permissions"]
+            && policy_permissions(&v["permissions"])? == permissions
         {
             ids.insert(org, v["id"].clone());
         }
@@ -521,4 +538,14 @@ registry:
                 .is_err()
         );
     }
+}
+
+#[test]
+fn repository_variables_match_registry_policy() {
+    let actual = json!({"metadata":"read","actions_variables":"write"});
+    assert_eq!(
+        policy_permissions(&actual).unwrap(),
+        json!({"metadata":"read","variables":"write"})
+    );
+    assert!(policy_permissions(&json!({"actions_variables":"read","variables":"write"})).is_err());
 }
