@@ -44,11 +44,22 @@ pub struct App {
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Operation {
     Status,
-    Register { bundle: String },
+    Register {
+        bundle: String,
+    },
     Refresh,
     Backup,
-    Rotate { bundle: String, revision: i64 },
-    Revoke { revision: i64 },
+    Rekey {
+        recipient: String,
+        applications: BTreeSet<String>,
+    },
+    Rotate {
+        bundle: String,
+        revision: i64,
+    },
+    Revoke {
+        revision: i64,
+    },
 }
 #[derive(Deserialize)]
 struct Secret {
@@ -145,7 +156,14 @@ impl Registry {
         .transpose()
     }
     fn commit(&self, slug: &str, revision: i64, sealed: &[u8], metadata: &Value) -> Result<()> {
-        let c = self.open()?;
+        let mut db = self.open()?;
+        let c = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        if !sealed.is_empty() {
+            // Check the active recipient under the same lock as rekey.
+            let keys = self.identities()?;
+            ensure!(keys.len() == 1, "registry rotation in progress");
+            let _verified = Zeroizing::new(age::decrypt(&keys[0], sealed)?);
+        }
         let changed = if revision == 0 {
             c.execute(
                 "INSERT OR IGNORE INTO registrations VALUES(?,1,?,?)",
@@ -155,17 +173,82 @@ impl Registry {
             c.execute("UPDATE registrations SET revision=revision+1,sealed=?,metadata=? WHERE slug=? AND revision=?",params![sealed,metadata.to_string(),slug,revision])?
         };
         ensure!(changed == 1, "concurrent registration change");
+        c.commit()?;
         Ok(())
+    }
+    fn identities(&self) -> Result<Vec<age::x25519::Identity>> {
+        let text = Zeroizing::new(std::fs::read_to_string(&self.identity_file)?);
+        let keys = text
+            .lines()
+            .map(|s| {
+                s.trim()
+                    .parse::<age::x25519::Identity>()
+                    .map_err(|_| anyhow::anyhow!("invalid registry identity"))
+            })
+            .collect::<Result<Vec<_>>>()?;
+        ensure!(
+            (1..=2).contains(&keys.len()),
+            "expected a primary and optional retiring identity"
+        );
+        Ok(keys)
+    }
+    fn decrypt(&self, sealed: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
+        self.identities()?
+            .iter()
+            .find_map(|k| age::decrypt(k, sealed).ok().map(Zeroizing::new))
+            .context("unreadable registration")
+    }
+    // Only the mounted primary can be selected. Never accept a wrapping key from an API caller.
+    fn rekey(&self, recipient: &str, applications: BTreeSet<String>) -> Result<Value> {
+        let keys = self.identities()?;
+        let primary = keys[0].to_public();
+        ensure!(
+            keys.len() == 2
+                && primary.to_string() == recipient
+                && keys[1].to_public().to_string() != recipient,
+            "identity transition not mounted"
+        );
+        let mut db = self.open()?;
+        let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let mut seen = BTreeSet::new();
+        let mut stmt =
+            tx.prepare("SELECT slug,sealed,metadata FROM registrations WHERE length(sealed)>0")?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    row.get::<_, Vec<u8>>(1)?,
+                    row.get::<_, String>(2)?,
+                ))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        drop(stmt);
+        for (name, sealed, meta) in rows {
+            ensure!(self.apps.contains_key(&name), "unmanaged registration");
+            seen.insert(name.clone());
+            if age::decrypt(&keys[0], &sealed).map(Zeroizing::new).is_ok() {
+                continue;
+            }
+            let clear = Zeroizing::new(age::decrypt(&keys[1], &sealed)?);
+            let next = age::encrypt(&primary, &clear)?;
+            ensure!(
+                Zeroizing::new(age::decrypt(&keys[0], &next)?) == clear,
+                "rekey verification failed"
+            );
+            let mut meta: Value = serde_json::from_str(&meta)?;
+            meta["revision"] = json!(meta["revision"].as_i64().context("revision")? + 1);
+            tx.execute(
+                "UPDATE registrations SET sealed=?,revision=revision+1,metadata=? WHERE slug=?",
+                params![next, meta.to_string(), name],
+            )?;
+        }
+        ensure!(seen == applications, "back up all registrations first");
+        tx.commit()?;
+        Ok(json!({"recipient":recipient,"applications":seen}))
     }
     fn decode(&self, slug: &str, sealed: &[u8]) -> Result<Secret> {
         let spec = self.apps.get(slug).context("undeclared application")?;
-        let key = Zeroizing::new(std::fs::read_to_string(&self.identity_file)?);
-        let key = key
-            .trim()
-            .parse::<age::x25519::Identity>()
-            .map_err(|_| anyhow::anyhow!("invalid registry identity"))?;
-        // Accept only a recipient-encrypted envelope, never a password prompt.
-        let clear = Zeroizing::new(age::decrypt(&key, sealed)?);
+        let clear = self.decrypt(sealed)?;
         let secret: Secret = serde_json::from_slice(&clear)?;
         ensure!(
             secret.id > 0
@@ -204,6 +287,10 @@ impl Registry {
         let old = self.load(slug)?;
         let rev = old.as_ref().map_or(0, |r| r.revision);
         let sealed = match op {
+            Operation::Rekey {
+                recipient,
+                applications,
+            } if admin => return self.rekey(&recipient, applications),
             Operation::Status => return Ok(old.map_or(json!({"registered":false}), |r| r.metadata)),
             Operation::Backup if admin => {
                 return Ok(
@@ -353,6 +440,46 @@ mod tests {
                 .await
                 .is_err()
         );
+    }
+    #[tokio::test]
+    async fn rekey_requires_mounted_recipient_and_complete_inventory() {
+        let d = tempfile::tempdir().unwrap();
+        let old = age::x25519::Identity::generate();
+        let new = age::x25519::Identity::generate();
+        let path = d.path().join("identity");
+        std::fs::write(&path, old.to_string().expose_secret()).unwrap();
+        let r:Registry=serde_json::from_value(json!({"database":d.path().join("db"),"identity_file":path,"apps":{"example":{"owner":"sample","permissions":{"metadata":"read"},"installations":{"org":"example"}}}})).unwrap();
+        let sealed = age::encrypt(&old.to_public(), b"payload").unwrap();
+        r.commit("example", 0, &sealed, &json!({"revision":1}))
+            .unwrap();
+        std::fs::write(
+            &path,
+            format!(
+                "{}\n{}",
+                new.to_string().expose_secret(),
+                old.to_string().expose_secret()
+            ),
+        )
+        .unwrap();
+        let recipient = new.to_public().to_string();
+        let op = || Operation::Rekey {
+            recipient: recipient.clone(),
+            applications: BTreeSet::from(["example".into()]),
+        };
+        assert!(r.handle("example", op(), false).await.is_err());
+        assert!(
+            r.rekey(&old.to_public().to_string(), BTreeSet::new())
+                .is_err()
+        );
+        assert!(r.rekey(&recipient, BTreeSet::new()).is_err());
+        assert_eq!(r.load("example").unwrap().unwrap().sealed, sealed);
+        for _ in 0..2 {
+            r.handle("example", op(), true).await.unwrap();
+        }
+        let row = r.load("example").unwrap().unwrap();
+        assert_eq!(row.revision, 2);
+        assert_eq!(age::decrypt(&new, &row.sealed).unwrap(), b"payload");
+        assert!(age::decrypt(&old, &row.sealed).is_err());
     }
     #[test]
     fn scoped_registry_grants() {

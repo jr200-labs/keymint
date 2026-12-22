@@ -569,3 +569,15 @@ Only administrators can request `backup` (ciphertext), `rotate` (new bundle)
 or `revoke`. The latter two require the current numeric `revision` from status.
 Revocation disables local issuance. Retire the corresponding key on GitHub too.
 Neither administrator nor registrar access grants permission to mint tokens.
+
+### Rotate the registry identity
+
+Pause new registrations. Back up every active registration before changing the
+mounted identity. Mount two lines with the new age identity first and the old
+one second. An administrator can submit `rekey` with the new public
+`recipient` and the exact set of active `applications`. The registry refuses
+a different recipient or incomplete inventory. It verifies each encrypted
+record before committing all changes together. Credentials remain readable
+with either mounted identity. Ordinary registration writes pause during this
+operation. Refresh the encrypted backups, update the recipient used by
+registrars, and remove the retiring identity once the new backups are verified.
