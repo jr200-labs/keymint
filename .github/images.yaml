@@ -1,4 +1,3 @@
-ci-release-handoff: github-artifact
 ci-cache: true
 rust:
   unit-targets: ["//:keymint_test"]
