@@ -1,5 +1,25 @@
 # Changelog
 
+## [3.0.0](https://github.com/jr200-labs/keymint/compare/v2.2.0...v3.0.0) (2026-12-22)
+
+
+### ⚠ BREAKING CHANGES
+
+* require post-quantum age identities for registry records ([#198](https://github.com/jr200-labs/keymint/issues/198))
+* neutral approval header and atomic registry key rotation ([#195](https://github.com/jr200-labs/keymint/issues/195))
+
+### Features
+
+* neutral approval header and atomic registry key rotation ([#195](https://github.com/jr200-labs/keymint/issues/195)) ([adb327e](https://github.com/jr200-labs/keymint/commit/adb327ee4d6f192d8cf7658204c21c845c746669))
+* require post-quantum age identities for registry records ([#198](https://github.com/jr200-labs/keymint/issues/198)) ([2d49afc](https://github.com/jr200-labs/keymint/commit/2d49afcf74abcfb02a58acd9e80c10ef90b11c09))
+
+
+### Bug Fixes
+
+* **deps:** update dependency jr200-labs/github-action-templates to shared-v0.1.155 ([#191](https://github.com/jr200-labs/keymint/issues/191)) ([2aec7c7](https://github.com/jr200-labs/keymint/commit/2aec7c72f64e02a8826be85cf6e29b63f38f1f26))
+* **deps:** update dependency jr200-labs/github-action-templates to shared-v0.1.158 ([#197](https://github.com/jr200-labs/keymint/issues/197)) ([af56743](https://github.com/jr200-labs/keymint/commit/af56743aabe8b05b327512b6546eae1289fad8cb))
+* **deps:** update rust dependencies ([#193](https://github.com/jr200-labs/keymint/issues/193)) ([a7f1e5f](https://github.com/jr200-labs/keymint/commit/a7f1e5f9be46f7629a47581b7b5df9455814fe83))
+
 ## [2.2.0](https://github.com/jr200-labs/keymint/compare/v2.1.2...v2.2.0) (2026-12-21)
 
 
