@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.0.1](https://github.com/jr200-labs/keymint/compare/v3.0.0...v3.0.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* recognize GitHub repository Actions Variables in registry checks ([#199](https://github.com/jr200-labs/keymint/issues/199)) ([00c2eaf](https://github.com/jr200-labs/keymint/commit/00c2eaffa175336d5244f68b943271c261bba063))
+
 ## [3.0.0](https://github.com/jr200-labs/keymint/compare/v2.2.0...v3.0.0) (2026-12-22)
 
 
