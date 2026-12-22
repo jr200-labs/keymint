@@ -2219,7 +2219,7 @@ dependencies = [
 
 [[package]]
 name = "keymint"
-version = "3.0.2"
+version = "3.0.3"
 dependencies = [
  "age",
  "anyhow",
