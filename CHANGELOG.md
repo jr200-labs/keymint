@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.0.4](https://github.com/jr200-labs/keymint/compare/v3.0.3...v3.0.4) (2026-12-22)
+
+
+### Bug Fixes
+
+* **deps:** update dependency jr200-labs/github-action-templates to shared-v0.1.161 ([#207](https://github.com/jr200-labs/keymint/issues/207)) ([0a3d1b1](https://github.com/jr200-labs/keymint/commit/0a3d1b16fbec62de4b1242709861b692e14b3093))
+
 ## [3.0.3](https://github.com/jr200-labs/keymint/compare/v3.0.2...v3.0.3) (2026-12-22)
 
 
