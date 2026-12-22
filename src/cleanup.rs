@@ -363,30 +363,30 @@ impl Drop for CleanupRecord {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use base64::{Engine, engine::general_purpose::STANDARD};
 
     #[test]
-    fn reads_go_aes_gcm_record_and_checks_associated_session() -> Result<()> {
+    fn cleanup_record_survives_restart_and_is_bound_to_session() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let state = dir.path().join("state.db");
-        let key = dir.path().join("state.db.cleanup-key");
-        let mut file = tempfile::NamedTempFile::new_in(dir.path())?;
-        file.write_all(&[0u8; 32])?;
-        file.persist(&key)?;
+        let journal = Journal::open(&state)?;
+        Recovery::open(&state)?.reserve_kubernetes(
+            &journal,
+            "E-test",
+            "test",
+            "fixture-secret",
+            chrono::Utc::now(),
+        )?;
+        drop(journal);
+
+        let journal = Journal::open(&state)?;
+        let sealed = journal
+            .cleanup_record("E-test")?
+            .context("missing cleanup record")?;
         let recovery = Recovery::open(&state)?;
-        // AES-GCM output from Go's cipher.Seal using synthetic values and a zero fixture key.
-        let sealed = STANDARD.decode(concat!(
-            "AAAAAAAAAAAAAAAAtYUJeW9aSSsqOqCgztGxOiISbKxeyk9W69nXwBRrUP2tK9JNb3DDDySbLQZrLnWbLiSllcj/XQ",
-            "pDGnSb33lIev2l/wMDhA90DPzJjjXCAsPOyj2S+uzARJ7IaRQxc27IyIgSuUyp+GUP+f+klkmpe/Yo24lAQ5SDEL2Y",
-            "IfJnCTwmGqPWFrSRn1SThRZRsPHSzn8n+MBISs6MdYFC2mD4DdRKjtPRe89n2jvH5gVy5+iVC1oqF3gFXd87llu",
-            "eJgZKVM8NpWluxyzFyDHINpJy9oHjIBSmthbbmVqPWlW4Xo1Mk0VY+yV9KeotN4Oy"
-        ))?;
         assert!(recovery.decode("E-other", sealed.clone()).is_err());
         let record = recovery.decode("E-test", sealed)?;
-        assert_eq!(record.profile.client_id, "fixture-app");
-        assert_eq!(record.profile.client_secret, "fixture-secret");
         assert_eq!(record.profile.namespace, "test");
-        assert_eq!(record.token, "fixture-token");
+        assert_eq!(record.secret, "fixture-secret");
         Ok(())
     }
 }

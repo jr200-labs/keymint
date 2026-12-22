@@ -1075,19 +1075,18 @@ mod tests {
         Ok(())
     }
     #[tokio::test]
-    async fn go_passkey_activates_caller_bound_approval_and_only_one_redeem_commits() -> Result<()>
-    {
+    async fn passkey_activates_caller_bound_approval_and_only_one_redeem_commits() -> Result<()> {
         use crate::passkeys::fixture;
         use serde_json::json;
         let dir = tempfile::tempdir()?;
         let path = dir.path().join("passkeys.json");
-        let credential = fixture::existing(&path, 6)?;
         let passkeys = Passkeys::open(&fixture::config(&path)?)?;
+        let passkey = fixture::TestPasskey::register(&passkeys)?;
         let db = dir.path().join("journal.db");
         let journal = Journal::open(&db)?;
         let profile: Profile =
             serde_json::from_value(json!({"provider":"approval","authentication":"webauthn",
-            "passkey_credentials":[credential]}))?;
+            "passkey_credentials":[passkey.id]}))?;
         profile.validate()?;
         let allow: AllowEntry =
             serde_json::from_value(json!({"subject":"owner","emergency_profiles":["release"]}))?;
@@ -1123,7 +1122,7 @@ mod tests {
         let challenge = options["public_key"]["publicKey"]["challenge"]
             .as_str()
             .unwrap();
-        let response = fixture::assertion(challenge, 7)?;
+        let response = passkey.assertion(challenge, 7)?;
         service
             .verify_passkey("owner", token, &response, Some(5))
             .await?;

@@ -293,7 +293,9 @@ Releases are fully automated via release-please. Each PR merged to
 `master` (squash, conventional commit) is picked up by release-please,
 which keeps an open Release PR with the next version + changelog.
 Merging that Release PR tags the version and cuts a GitHub Release,
-which dispatches the container build to ghcr.io.
+which promotes the verified container image for that commit to ghcr.io.
+The shared Docker CI workflow prepares the image on `master` after running
+Rust checks and the container smoke test.
 
 Never bump versions by hand.
 

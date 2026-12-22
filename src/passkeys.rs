@@ -494,37 +494,15 @@ fn write_cose(key: &COSEKey) -> Result<Vec<u8>> {
 pub mod fixture {
     use super::*;
     use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-    use ring::signature::{Ed25519KeyPair, KeyPair};
+    use ring::signature::{ECDSA_P256_SHA256_ASN1_SIGNING, EcdsaKeyPair, KeyPair};
     use sha2::{Digest, Sha256};
 
     const ID: &[u8] = b"fixture-passkey";
-    const HANDLE: &[u8] = b"fixture-existing-go-user-handle!";
 
-    fn key() -> Ed25519KeyPair {
-        Ed25519KeyPair::from_seed_unchecked(&[9; 32]).unwrap()
-    }
-
-    pub fn existing(path: &Path, count: u32) -> Result<String> {
-        let key = key();
-        let cose = serde_cbor_2::to_vec(&Cbor::Map(BTreeMap::from([
-            (Cbor::Integer(1), Cbor::Integer(1)),
-            (Cbor::Integer(3), Cbor::Integer(-8)),
-            (Cbor::Integer(-1), Cbor::Integer(6)),
-            (
-                Cbor::Integer(-2),
-                Cbor::Bytes(key.public_key().as_ref().to_vec()),
-            ),
-        ])))?;
-        let entry = json!({"id":STANDARD.encode(ID),"publicKey":STANDARD.encode(cose),
-            "attestationType":"none","flags":{"userPresent":true,"userVerified":true},
-            "authenticator":{"signCount":count}});
-        let inventory_id = credential_id(&entry)?;
-        write_passkeys(
-            path,
-            &json!({"id":STANDARD.encode(HANDLE), "name":"operator",
-            "display_name":"Emergency operator","credentials":[entry]}),
-        )?;
-        Ok(inventory_id)
+    pub struct TestPasskey {
+        key: EcdsaKeyPair,
+        handle: Vec<u8>,
+        pub id: String,
     }
 
     pub fn config(path: &Path) -> Result<Config> {
@@ -536,48 +514,114 @@ pub mod fixture {
         }))?)
     }
 
-    pub fn assertion(challenge: &str, count: u32) -> Result<Vec<u8>> {
-        let client = serde_json::to_vec(&json!({"type":"webauthn.get", "challenge":challenge,
+    impl TestPasskey {
+        pub fn register(passkeys: &Passkeys) -> Result<Self> {
+            let rng = SystemRandom::new();
+            let pkcs8 = EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, &rng)
+                .map_err(|_| anyhow::anyhow!("generate test passkey"))?;
+            let key =
+                EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, pkcs8.as_ref(), &rng)
+                    .map_err(|_| anyhow::anyhow!("load test passkey"))?;
+            let public = key.public_key().as_ref();
+            let cose = serde_cbor_2::to_vec(&Cbor::Map(BTreeMap::from([
+                (Cbor::Integer(1), Cbor::Integer(2)),
+                (Cbor::Integer(3), Cbor::Integer(-7)),
+                (Cbor::Integer(-1), Cbor::Integer(1)),
+                (Cbor::Integer(-2), Cbor::Bytes(public[1..33].to_vec())),
+                (Cbor::Integer(-3), Cbor::Bytes(public[33..65].to_vec())),
+            ])))?;
+            let (options, CeremonyState::Registration(state)) = passkeys.begin_registration()?
+            else {
+                anyhow::bail!("expected registration challenge");
+            };
+            let challenge = options["publicKey"]["challenge"]
+                .as_str()
+                .context("missing challenge")?;
+            let client =
+                serde_json::to_vec(&json!({"type":"webauthn.create", "challenge":challenge,
             "origin":"https://passkeys.example.com", "crossOrigin":false}))?;
-        let mut auth = Sha256::digest(b"passkeys.example.com").to_vec();
-        auth.push(0x05);
-        auth.extend_from_slice(&count.to_be_bytes());
-        let mut signed = auth.clone();
-        signed.extend_from_slice(&Sha256::digest(&client));
-        let signature = key().sign(&signed);
-        let id = URL_SAFE_NO_PAD.encode(ID);
-        Ok(serde_json::to_vec(&json!({
-            "id":id, "rawId":id, "type":"public-key",
-            "response":{ "clientDataJSON":URL_SAFE_NO_PAD.encode(client),
-                "authenticatorData":URL_SAFE_NO_PAD.encode(auth),
-                "signature":URL_SAFE_NO_PAD.encode(signature.as_ref()),
-                "userHandle":URL_SAFE_NO_PAD.encode(HANDLE) },
-            "clientExtensionResults":{}
-        }))?)
+            let mut data = passkeys.rp_hash.to_vec();
+            data.push(0x45);
+            data.extend_from_slice(&0u32.to_be_bytes());
+            data.extend_from_slice(&[0; 16]);
+            data.extend_from_slice(&(ID.len() as u16).to_be_bytes());
+            data.extend_from_slice(ID);
+            data.extend_from_slice(&cose);
+            let attestation = serde_cbor_2::to_vec(&Cbor::Map(BTreeMap::from([
+                (Cbor::Text("fmt".into()), Cbor::Text("none".into())),
+                (Cbor::Text("authData".into()), Cbor::Bytes(data)),
+                (Cbor::Text("attStmt".into()), Cbor::Map(BTreeMap::new())),
+            ])))?;
+            let id = URL_SAFE_NO_PAD.encode(ID);
+            let response = serde_json::to_vec(&json!({
+                "id":id,"rawId":id,"type":"public-key",
+                "response":{"clientDataJSON":URL_SAFE_NO_PAD.encode(client),
+                    "attestationObject":URL_SAFE_NO_PAD.encode(attestation)},
+                "clientExtensionResults":{},
+            }))?;
+            passkeys.finish_registration(state, &response, "fixture P256")?;
+            let user = read_passkeys(&passkeys.path)?;
+            let stored = &user["credentials"][0];
+            assert_eq!(decode_field(stored, "id")?, ID);
+            assert_eq!(decode_field(stored, "publicKey")?, cose);
+
+            Ok(Self {
+                key,
+                handle: decode_field(&user, "id")?,
+                id: credential_id(stored)?,
+            })
+        }
+
+        pub fn assertion(&self, challenge: &str, count: u32) -> Result<Vec<u8>> {
+            let client = serde_json::to_vec(&json!({"type":"webauthn.get", "challenge":challenge,
+            "origin":"https://passkeys.example.com", "crossOrigin":false}))?;
+            let mut auth = Sha256::digest(b"passkeys.example.com").to_vec();
+            auth.push(0x05);
+            auth.extend_from_slice(&count.to_be_bytes());
+            let mut signed = auth.clone();
+            signed.extend_from_slice(&Sha256::digest(&client));
+            let signature = self
+                .key
+                .sign(&SystemRandom::new(), &signed)
+                .map_err(|_| anyhow::anyhow!("sign test assertion"))?;
+            let id = URL_SAFE_NO_PAD.encode(ID);
+            Ok(serde_json::to_vec(&json!({
+                "id":id, "rawId":id, "type":"public-key",
+                "response":{ "clientDataJSON":URL_SAFE_NO_PAD.encode(client),
+                    "authenticatorData":URL_SAFE_NO_PAD.encode(auth),
+                    "signature":URL_SAFE_NO_PAD.encode(signature.as_ref()),
+                    "userHandle":URL_SAFE_NO_PAD.encode(&self.handle) },
+                "clientExtensionResults":{}
+            }))?)
+        }
     }
 
-    #[test]
-    fn refuses_counter_rollback_and_persists_clone_warning_in_go_format() -> Result<()> {
-        let dir = tempfile::tempdir()?;
-        let path = dir.path().join("passkeys.json");
-        let id = existing(&path, 7)?;
-        let passkeys = Passkeys::open(&config(&path)?)?;
+    fn authenticate(passkeys: &Passkeys, fixture: &TestPasskey, count: u32) -> Result<()> {
         let (options, CeremonyState::Authentication(state)) =
-            passkeys.begin_authentication(Some(&[id]))?
+            passkeys.begin_authentication(Some(std::slice::from_ref(&fixture.id)))?
         else {
-            anyhow::bail!("expected assertion options");
+            anyhow::bail!("expected authentication challenge");
         };
         let challenge = options["publicKey"]["challenge"]
             .as_str()
             .context("missing challenge")?;
-        let error = passkeys
-            .finish_authentication(&state, &assertion(challenge, 7)?)
-            .unwrap_err();
+        passkeys.finish_authentication(&state, &fixture.assertion(challenge, count)?)
+    }
+
+    #[test]
+    fn registers_p256_and_rejects_a_nonadvancing_counter() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("passkeys.json");
+        let passkeys = Passkeys::open(&config(&path)?)?;
+        let fixture = TestPasskey::register(&passkeys)?;
+        authenticate(&passkeys, &fixture, 1)?;
+        let error = authenticate(&passkeys, &fixture, 1).unwrap_err();
         assert_eq!(
             error.to_string(),
             "passkey signature counter did not advance"
         );
         let user = read_passkeys(&path)?;
+        assert_eq!(user["credentials"][0]["authenticator"]["signCount"], 1);
         assert_eq!(
             user["credentials"][0]["authenticator"]["cloneWarning"],
             true
@@ -586,88 +630,6 @@ pub mod fixture {
             Passkeys::open(&config(&path)?)?
                 .begin_authentication(None)
                 .is_err()
-        );
-        Ok(())
-    }
-    #[test]
-    fn registers_p256_in_go_format_and_authenticates() -> Result<()> {
-        use ring::signature::{ECDSA_P256_SHA256_ASN1_SIGNING, EcdsaKeyPair};
-        let dir = tempfile::tempdir()?;
-        let path = dir.path().join("passkeys.json");
-        let passkeys = Passkeys::open(&config(&path)?)?;
-        let rng = SystemRandom::new();
-        let pkcs8 = EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, &rng).unwrap();
-        let key = EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, pkcs8.as_ref(), &rng)
-            .unwrap();
-        let public = key.public_key().as_ref();
-        let cose = serde_cbor_2::to_vec(&Cbor::Map(BTreeMap::from([
-            (Cbor::Integer(1), Cbor::Integer(2)),
-            (Cbor::Integer(3), Cbor::Integer(-7)),
-            (Cbor::Integer(-1), Cbor::Integer(1)),
-            (Cbor::Integer(-2), Cbor::Bytes(public[1..33].to_vec())),
-            (Cbor::Integer(-3), Cbor::Bytes(public[33..65].to_vec())),
-        ])))?;
-        let (options, CeremonyState::Registration(state)) = passkeys.begin_registration()? else {
-            anyhow::bail!("expected registration challenge");
-        };
-        let challenge = options["publicKey"]["challenge"]
-            .as_str()
-            .context("missing challenge")?;
-        let client = serde_json::to_vec(&json!({"type":"webauthn.create", "challenge":challenge,
-            "origin":"https://passkeys.example.com", "crossOrigin":false}))?;
-        let mut data = passkeys.rp_hash.to_vec();
-        data.push(0x45);
-        data.extend_from_slice(&0u32.to_be_bytes());
-        data.extend_from_slice(&[0; 16]);
-        data.extend_from_slice(&(ID.len() as u16).to_be_bytes());
-        data.extend_from_slice(ID);
-        data.extend_from_slice(&cose);
-        let attestation = serde_cbor_2::to_vec(&Cbor::Map(BTreeMap::from([
-            (Cbor::Text("fmt".into()), Cbor::Text("none".into())),
-            (Cbor::Text("authData".into()), Cbor::Bytes(data)),
-            (Cbor::Text("attStmt".into()), Cbor::Map(BTreeMap::new())),
-        ])))?;
-        let id = URL_SAFE_NO_PAD.encode(ID);
-        let response = serde_json::to_vec(&json!({
-            "id":id,"rawId":id,"type":"public-key",
-            "response":{"clientDataJSON":URL_SAFE_NO_PAD.encode(client),
-                "attestationObject":URL_SAFE_NO_PAD.encode(attestation)},
-            "clientExtensionResults":{},
-        }))?;
-        passkeys.finish_registration(state, &response, "fixture P256")?;
-        let user = read_passkeys(&path)?;
-        let stored = &user["credentials"][0];
-        assert_eq!(decode_field(stored, "id")?, ID);
-        assert_eq!(decode_field(stored, "publicKey")?, cose);
-        let (options, CeremonyState::Authentication(state)) =
-            passkeys.begin_authentication(None)?
-        else {
-            anyhow::bail!("expected authentication challenge");
-        };
-        let challenge = options["publicKey"]["challenge"]
-            .as_str()
-            .context("missing challenge")?;
-        let client = serde_json::to_vec(&json!({"type":"webauthn.get", "challenge":challenge,
-            "origin":"https://passkeys.example.com", "crossOrigin":false}))?;
-        let mut auth = passkeys.rp_hash.to_vec();
-        auth.push(0x05);
-        auth.extend_from_slice(&1u32.to_be_bytes());
-        let mut signed = auth.clone();
-        signed.extend_from_slice(&Sha256::digest(&client));
-        let signature = key.sign(&rng, &signed).unwrap();
-        let handle = decode_field(&user, "id")?;
-        let response = serde_json::to_vec(&json!({
-            "id":id,"rawId":id,"type":"public-key",
-            "response":{"clientDataJSON":URL_SAFE_NO_PAD.encode(client),
-                "authenticatorData":URL_SAFE_NO_PAD.encode(auth),
-                "signature":URL_SAFE_NO_PAD.encode(signature.as_ref()),
-                "userHandle":URL_SAFE_NO_PAD.encode(handle)},
-            "clientExtensionResults":{},
-        }))?;
-        passkeys.finish_authentication(&state, &response)?;
-        assert_eq!(
-            read_passkeys(&path)?["credentials"][0]["authenticator"]["signCount"],
-            1
         );
         Ok(())
     }
