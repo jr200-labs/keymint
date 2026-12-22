@@ -1,4 +1,19 @@
 # syntax=docker/dockerfile:1
+ARG GAT_RUST_BUILDER=debian:bookworm-slim
+
+FROM scratch AS sources
+WORKDIR /src
+COPY .bazelversion .bazel-checksums ./
+COPY .shared/build-bazel-release.sh .shared/rust-toolchain.MODULE.bazel .shared/
+COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
+COPY .bazelrc BUILD.bazel MODULE.bazel MODULE.bazel.lock ./
+COPY .release-please-manifest.json .bazel-release build.rs ./
+COPY src ./src
+
+FROM ${GAT_RUST_BUILDER} AS ci-rust-inputs-prebuilt
+WORKDIR /src
+COPY --from=sources /src/ ./
+
 FROM debian:bookworm-slim AS ci-rust-inputs
 
 RUN apt-get update \
@@ -9,11 +24,7 @@ WORKDIR /src
 COPY .bazelversion .bazel-checksums ./
 COPY .shared/install-ci-bazel.sh .shared/
 RUN bash .shared/install-ci-bazel.sh /usr/local/bin/bazel
-COPY .shared/build-bazel-release.sh .shared/
-COPY Cargo.toml Cargo.lock rust-toolchain.toml ./
-COPY .bazelrc BUILD.bazel MODULE.bazel MODULE.bazel.lock ./
-COPY .release-please-manifest.json .bazel-release build.rs ./
-COPY src ./src
+COPY --from=sources /src/ ./
 
 FROM debian:bookworm-slim AS integration
 RUN --network=none --mount=type=bind,from=gat-rust-bundle,source=/out,target=/built \
