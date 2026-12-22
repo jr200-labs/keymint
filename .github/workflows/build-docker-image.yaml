@@ -79,7 +79,7 @@ permissions:
   id-token: write
 jobs:
   configure:
-    uses: jr200-labs/github-action-templates/.github/workflows/preconfigure.yaml@shared-v0.1.158
+    uses: jr200-labs/github-action-templates/.github/workflows/preconfigure.yaml@shared-v0.1.159
     with:
       event_name: ${{ toJson(github.event_name) }}
       event: ${{ toJson(github.event) }}
@@ -140,7 +140,7 @@ jobs:
       - name: Promote verified release images
         id: promote
         if: github.event_name == 'repository_dispatch'
-        uses: jr200-labs/github-action-templates/actions/promote-docker-candidate@shared-v0.1.158
+        uses: jr200-labs/github-action-templates/actions/promote-docker-candidate@shared-v0.1.159
         with:
           staging-password: ${{ secrets.DOCKER_STAGING_READ_PASSWORD }}
         env:
@@ -156,7 +156,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJson(needs.discover-images.outputs.matrix) }}
-    uses: jr200-labs/github-action-templates/.github/workflows/build_docker_image_multiplatform.yaml@shared-v0.1.158
+    uses: jr200-labs/github-action-templates/.github/workflows/build_docker_image_multiplatform.yaml@shared-v0.1.159
     with:
       checkout-ref: ${{ fromJson(needs.configure.outputs.context).checkout-ref }}
       registry_name: ghcr.io
@@ -198,7 +198,7 @@ jobs:
   notify-renovate:
     needs: [configure, main]
     if: github.event_name == 'repository_dispatch'
-    uses: jr200-labs/github-action-templates/.github/workflows/notify_artifact_published.yaml@shared-v0.1.158
+    uses: jr200-labs/github-action-templates/.github/workflows/notify_artifact_published.yaml@shared-v0.1.159
     with:
       checkout-ref: ${{ fromJson(needs.configure.outputs.context).checkout-ref }}
       publisher: docker
