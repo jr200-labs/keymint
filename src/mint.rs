@@ -66,6 +66,38 @@ pub struct Scope {
     pub permissions: BTreeMap<String, String>,
 }
 
+fn github_scope(scope: &Scope) -> Result<Scope> {
+    let mut wire = scope.clone();
+    // The broker authorizes the client-facing name before translating for GitHub.
+    if let Some(level) = wire.permissions.remove("variables") {
+        ensure!(
+            !wire.permissions.contains_key("actions_variables"),
+            "duplicate repository Variables permission"
+        );
+        wire.permissions.insert("actions_variables".into(), level);
+    }
+    Ok(wire)
+}
+
+#[test]
+fn github_token_payload_uses_repository_variables_api_name() {
+    let mut scope = Scope::default();
+    scope.permissions.insert("variables".into(), "read".into());
+    let wire = github_scope(&scope).unwrap();
+    assert_eq!(
+        wire.permissions
+            .get("actions_variables")
+            .map(String::as_str),
+        Some("read")
+    );
+    assert!(!wire.permissions.contains_key("variables"));
+    assert!(scope.permissions.contains_key("variables"));
+    scope
+        .permissions
+        .insert("actions_variables".into(), "write".into());
+    assert!(github_scope(&scope).is_err());
+}
+
 impl Scope {
     pub fn validate(&mut self) -> Result<()> {
         ensure!(
@@ -167,7 +199,7 @@ pub async fn exchange(
         .header("X-GitHub-Api-Version", "2022-11-28")
         .header("User-Agent", "keymint");
     if !scope.repositories.is_empty() || !scope.permissions.is_empty() {
-        request = request.json(scope);
+        request = request.json(&github_scope(scope)?);
     }
     let started = std::time::Instant::now();
     let result = crate::telemetry::send(request, "POST").await;
