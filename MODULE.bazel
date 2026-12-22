@@ -1,7 +1,7 @@
 module(name = "keymint")
 
 bazel_dep(name = "gcc_toolchain", version = "0.13.0")
-bazel_dep(name = "rules_rust", version = "0.76.0")
+bazel_dep(name = "rules_rust", version = "0.76.2")
 
 # Rust compilation also consumes the C/C++ toolchain, even for pure Rust crates.
 gcc = use_extension("@gcc_toolchain//toolchain:module_extensions.bzl", "gcc_toolchains")
