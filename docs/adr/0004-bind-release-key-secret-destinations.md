@@ -5,7 +5,7 @@ Status: Accepted
 ## Context
 
 Repository and organization Actions secrets use different encryption keys. A
-repository-only broker cannot seal for Padd's shared organization-secret path.
+repository-only broker cannot seal for the client's shared organization-secret path.
 Accepting a caller's arbitrary recipient would expose the mounted signing key
 to a destination that release policy never authorized.
 
@@ -27,7 +27,7 @@ session cannot inherit broader profile authority. No new organization-wide App
 permission is necessary.
 
 The response echoes scope, owner and project alongside the encryption-key ID and
-ciphertext. Padd uses a typed target and rejects missing or mismatched bindings
+ciphertext. The client uses a typed target and rejects missing or mismatched bindings
 before any secret write. It retains responsibility for organization-secret
 visibility and selected-repository access. No plaintext signing key crosses the
 broker interface. Legacy key fields may only confirm the broker-resolved key;
@@ -43,15 +43,15 @@ cover both destinations without logging OAuth credentials or signing material.
 Inferring scope from a caller-supplied key hides intent and reintroduces recipient
 substitution. Granting every lookup App organization-wide Secrets access adds
 permanent authority where an operation already requires a human GitHub session.
-Duplicating lookup in Padd spreads key selection and rotation handling across two
+Duplicating lookup in the client spreads key selection and rotation handling across two
 services. An explicit target and one broker-owned resolver avoid those choices.
 
 ## Consequences and rollout
 
 Deploy Keymint support and enable reviewed organization policy before upgrading
-Padd. New Padd rejects older unbound responses; it never guesses a secret scope
+the client. The client rejects older unbound responses; it never guesses a secret scope
 or retries a denied organization request against a different endpoint. Existing
-private-repository/Free-plan selection remains in Padd. Live GitHub grants and
+private-repository/Free-plan selection remains in the client. Live GitHub grants and
 end-to-end bootstrap require acceptance after deployment.
 
 GitHub documents the required OAuth scopes and distinct endpoints in its

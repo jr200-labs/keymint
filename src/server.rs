@@ -1123,6 +1123,48 @@ async fn passkey_options(
         .into_response()
 }
 
+fn approval_minutes(headers: &axum::http::HeaderMap) -> Result<Option<i64>, ApiError> {
+    const NAME: &str = "x-keymint-approval-duration";
+    let invalid = || {
+        ApiError(
+            StatusCode::UNAUTHORIZED,
+            "invalid REST approval duration".into(),
+        )
+    };
+    if headers
+        .keys()
+        .any(|key| key.as_str().ends_with("-approval-duration") && key.as_str() != NAME)
+    {
+        return Err(invalid());
+    }
+    let mut values = headers.get_all(NAME).iter();
+    let Some(value) = values.next() else {
+        return Ok(None);
+    };
+    if values.next().is_some() {
+        return Err(invalid());
+    }
+    value
+        .to_str()
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .map(Some)
+        .ok_or_else(invalid)
+}
+
+#[test]
+fn approval_duration_has_one_unambiguous_source() {
+    let mut h = axum::http::HeaderMap::new();
+    assert!(matches!(approval_minutes(&h), Ok(None)));
+    h.append("x-other-approval-duration", "5".parse().unwrap());
+    assert!(approval_minutes(&h).is_err());
+    h.clear();
+    h.append("x-keymint-approval-duration", "5".parse().unwrap());
+    assert!(matches!(approval_minutes(&h), Ok(Some(5))));
+    h.append("x-keymint-approval-duration", "10".parse().unwrap());
+    assert!(approval_minutes(&h).is_err());
+}
+
 async fn passkey_verify(
     State(broker): State<Arc<Broker>>,
     Path(token): Path<String>,
@@ -1130,22 +1172,7 @@ async fn passkey_verify(
 ) -> Response {
     let result = async {
         let subject = authenticate(&broker, request.headers()).await?;
-        let mut values = request.headers().get_all("X-Padd-Approval-Duration").iter();
-        let minutes = if let Some(value) = values.next() {
-            let parsed = value
-                .to_str()
-                .ok()
-                .and_then(|value| value.parse::<i64>().ok());
-            if values.next().is_some() || parsed.is_none() {
-                return Err(ApiError(
-                    StatusCode::UNAUTHORIZED,
-                    "invalid REST approval duration".into(),
-                ));
-            }
-            parsed
-        } else {
-            None
-        };
+        let minutes = approval_minutes(request.headers())?;
         let data = body::to_bytes(request.into_body(), 64 << 10)
             .await
             .map_err(|_| ApiError(StatusCode::UNAUTHORIZED, "invalid passkey response".into()))?;

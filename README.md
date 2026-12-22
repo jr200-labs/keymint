@@ -358,18 +358,19 @@ fields must match the broker lookup; callers cannot choose an arbitrary key.
 
 The response binds `secret_scope`, `github_owner` and `github_repository` to the
 `destination_key_id` and `encrypted_value`. Consumers must verify that complete
-binding before writing the ciphertext to the matching GitHub endpoint. Padd
+binding before writing the ciphertext to the matching GitHub endpoint. The client
 performs this check and maintains selected-repository access for organization
 secrets. The broker's project allowlist does not itself change GitHub's secret
 access policy.
 
-Deploy the updated Keymint before the updated Padd client. Enable organization
-scope in deployment config before using the new organization branch. Older
-Padd repository requests remain supported; the new client rejects old unbound
-broker responses. Organization lookup reuses the existing GitHub break-glass
+Organization lookup reuses the existing GitHub break-glass
 session and does not require an additional organization permission on the App.
 Repository lookup still needs the existing App Secrets-read grant. Configure and
 approve any missing GitHub grants before operational acceptance.
+
+For a passkey approval with a requested duration, send one
+`X-Keymint-Approval-Duration` header in minutes. The configured limits apply.
+Omit it for the default. Duplicate and conflicting duration headers are rejected.
 
 ### Service preflight
 
@@ -500,7 +501,7 @@ warning and records the warning in the passkey inventory. Flagged credentials
 stay blocked across restarts. Replace them through the TOTP-backed enrollment
 flow.
 
-Padd chooses organization storage for its shared-secret path and repository
+The client chooses organization storage for its shared-secret path and repository
 storage for private repositories in Free-plan organizations. Both use the same
 explicit target contract and broker-resolved encryption keys. Successful startup
 is separate from live signing bootstrap, remote cleanup recovery and
