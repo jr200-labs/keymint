@@ -2,7 +2,6 @@
 # Do not edit in consuming repos; change jr200-labs/github-action-templates and sync.
 name: build-docker-image
 run-name: ${{ github.event.client_payload['release-tag'] || format('{0} by @{1}', github.event_name, github.actor) }}
-
 # Triggered by `release-published` repository_dispatch from
 # release-please.yaml when a tag is cut, or manually via
 # workflow_dispatch for ad-hoc dev builds. The single
@@ -42,7 +41,6 @@ run-name: ${{ github.event.client_payload['release-tag'] || format('{0} by @{1}'
 # BUILDKIT_ENDPOINT, BUILDKIT_SERVER_NAME, and BUILDKIT_TLS_DIR in their runtime
 # environment; the reusable detects them automatically. Other runners retain
 # the per-job docker-container builder and external caches.
-
 on:
   repository_dispatch:
     types: [release-published]
@@ -69,7 +67,6 @@ on:
         required: false
         type: string
         default: ""
-
 # Only the caller's TOP-LEVEL permissions cascade into reusable
 # workflows. The reusable's nested jobs need packages:write (push to
 # ghcr.io) and contents:write — without this block the call
@@ -80,15 +77,13 @@ permissions:
   packages: write
   actions: read
   id-token: write
-
 jobs:
   configure:
-    uses: jr200-labs/github-action-templates/.github/workflows/preconfigure.yaml@master
+    uses: jr200-labs/github-action-templates/.github/workflows/preconfigure.yaml@shared-v0.1.158
     with:
       event_name: ${{ toJson(github.event_name) }}
       event: ${{ toJson(github.event) }}
       runner: ${{ fromJSON(vars.RUNNER_PROFILES)[vars.RUNNER_PROFILE].default }}
-
   discover-images:
     needs: configure
     permissions:
@@ -142,11 +137,10 @@ jobs:
           fi
           echo "matrix=$MATRIX" >> "$GITHUB_OUTPUT"
           echo "Resolved matrix: $MATRIX"
-
       - name: Promote verified release images
         id: promote
         if: github.event_name == 'repository_dispatch'
-        uses: jr200-labs/github-action-templates/actions/promote-docker-candidate@master
+        uses: jr200-labs/github-action-templates/actions/promote-docker-candidate@shared-v0.1.158
         with:
           staging-password: ${{ secrets.DOCKER_STAGING_READ_PASSWORD }}
         env:
@@ -157,13 +151,12 @@ jobs:
           RELEASE_SHA: ${{ fromJson(needs.configure.outputs.context).sha || '' }}
           RELEASE_PLATFORMS: ${{ fromJson(needs.configure.outputs.context).platforms || vars.DOCKER_IMAGE_PLATFORMS || '' }}
           DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-
   main:
     needs: [configure, discover-images]
     strategy:
       fail-fast: false
       matrix: ${{ fromJson(needs.discover-images.outputs.matrix) }}
-    uses: jr200-labs/github-action-templates/.github/workflows/build_docker_image_multiplatform.yaml@master
+    uses: jr200-labs/github-action-templates/.github/workflows/build_docker_image_multiplatform.yaml@shared-v0.1.158
     with:
       checkout-ref: ${{ fromJson(needs.configure.outputs.context).checkout-ref }}
       registry_name: ghcr.io
@@ -202,11 +195,10 @@ jobs:
       # can ignore the secret.
       build_secrets: |
         ghcr_token=${{ secrets.GITHUB_TOKEN }}
-
   notify-renovate:
     needs: [configure, main]
     if: github.event_name == 'repository_dispatch'
-    uses: jr200-labs/github-action-templates/.github/workflows/notify_artifact_published.yaml@master
+    uses: jr200-labs/github-action-templates/.github/workflows/notify_artifact_published.yaml@shared-v0.1.158
     with:
       checkout-ref: ${{ fromJson(needs.configure.outputs.context).checkout-ref }}
       publisher: docker
