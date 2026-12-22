@@ -358,18 +358,19 @@ fields must match the broker lookup; callers cannot choose an arbitrary key.
 
 The response binds `secret_scope`, `github_owner` and `github_repository` to the
 `destination_key_id` and `encrypted_value`. Consumers must verify that complete
-binding before writing the ciphertext to the matching GitHub endpoint. Padd
+binding before writing the ciphertext to the matching GitHub endpoint. The client
 performs this check and maintains selected-repository access for organization
 secrets. The broker's project allowlist does not itself change GitHub's secret
 access policy.
 
-Deploy the updated Keymint before the updated Padd client. Enable organization
-scope in deployment config before using the new organization branch. Older
-Padd repository requests remain supported; the new client rejects old unbound
-broker responses. Organization lookup reuses the existing GitHub break-glass
+Organization lookup reuses the existing GitHub break-glass
 session and does not require an additional organization permission on the App.
 Repository lookup still needs the existing App Secrets-read grant. Configure and
 approve any missing GitHub grants before operational acceptance.
+
+For a passkey approval with a requested duration, send one
+`X-Keymint-Approval-Duration` header in minutes. The configured limits apply.
+Omit it for the default. Duplicate and conflicting duration headers are rejected.
 
 ### Service preflight
 
@@ -500,7 +501,7 @@ warning and records the warning in the passkey inventory. Flagged credentials
 stay blocked across restarts. Replace them through the TOTP-backed enrollment
 flow.
 
-Padd chooses organization storage for its shared-secret path and repository
+The client chooses organization storage for its shared-secret path and repository
 storage for private repositories in Free-plan organizations. Both use the same
 explicit target contract and broker-resolved encryption keys. Successful startup
 is separate from live signing bootstrap, remote cleanup recovery and
@@ -568,3 +569,15 @@ Only administrators can request `backup` (ciphertext), `rotate` (new bundle)
 or `revoke`. The latter two require the current numeric `revision` from status.
 Revocation disables local issuance. Retire the corresponding key on GitHub too.
 Neither administrator nor registrar access grants permission to mint tokens.
+
+### Rotate the registry identity
+
+Pause new registrations. Back up every active registration before changing the
+mounted identity. Mount two lines with the new age identity first and the old
+one second. An administrator can submit `rekey` with the new public
+`recipient` and the exact set of active `applications`. The registry refuses
+a different recipient or incomplete inventory. It verifies each encrypted
+record before committing all changes together. Credentials remain readable
+with either mounted identity. Ordinary registration writes pause during this
+operation. Refresh the encrypted backups, update the recipient used by
+registrars, and remove the retiring identity once the new backups are verified.

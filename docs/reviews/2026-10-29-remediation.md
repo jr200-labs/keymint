@@ -248,7 +248,7 @@ under server-side apply. A local Kubernetes API reproduction rejected both an
 omitted field and an SSA null with the exact production validation error. An
 atomic merge patch setting Recreate and clearing rollingUpdate succeeded; later
 SSA reconciles succeeded. The same UID- and resource-version-guarded patch was
-dry-run validated, applied through Padd breakglass, and verified on the cluster.
+dry-run validated, applied through the client breakglass, and verified on the cluster.
 
 Delivery C-01M651FJ072BXDJ6Y21GG72RGM succeeded on 2026-10-29 at 23:56 UTC.
 Helm release revision 157 was deployed. Deployment generation 39 was observed,
@@ -267,11 +267,11 @@ operations.
 The follow-up adds an explicit secret scope, repository-default policy with
 organization opt-in, and a trusted resolver for both GitHub endpoints. Repository
 lookups retain scoped App authority; organization lookups reuse the active GitHub
-user session with matching API authority. Padd no longer fetches encryption keys
+user session with matching API authority. The client no longer fetches encryption keys
 or supplies recipients; it verifies the broker's scope/owner/project binding
 before writing ciphertext. Configuration, rollout order and the decision are
-recorded in ADR 0004. Verification: full Keymint race suite, full Padd suite, targeted Padd race
-tests for keymint/emergency/scotty/tools, vet, lint (0 issues for both binaries)
+recorded in ADR 0004. Verification: full Keymint race suite, full the client suite, targeted the client race
+tests for keymint/emergency/consumer/tools, vet, lint (0 issues for both binaries)
 and production builds pass. Crypto tests decrypt only with the intended
 repository/organization key. Regressions reject substituted recipients,
 unapproved scopes/projects, revoked sessions, changed config, different API
@@ -294,7 +294,7 @@ claim operational acceptance for those external checks.
 ### Organization-secret rollout completion
 
 Keymint PR #122 and release PR #123 published v1.9.0. The matching consumer
-release is Padd v0.2.176. IaC PR #2393 enabled the reviewed organization policy,
+release is the client v0.2.176. IaC PR #2393 enabled the reviewed organization policy,
 and IaC PR #2397 selected Keymint v1.9.0. The live release-key configuration
 permits both repository and organization secret destinations.
 
