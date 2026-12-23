@@ -21,6 +21,23 @@ def read_catalog():
     return {'images': [{'dockerfile': dockerfile}]}
 
 
+def image_workers():
+    # Leave small, constrained or unknown runners on the serial path.
+    try:
+        cpus = len(os.sched_getaffinity(0))
+        free = int(Path("/proc/meminfo").read_text().split("MemAvailable:")[1].split()[0]) * 1024
+        limits = Path("/sys/fs/cgroup")
+        quota, period = (limits / "cpu.max").read_text().split()
+        if quota != "max":
+            cpus = min(cpus, int(quota) // int(period))
+        maximum = (limits / "memory.max").read_text().strip()
+        if maximum != "max":
+            free = min(free, int(maximum) - int((limits / "memory.current").read_text()))
+        return 2 if cpus >= 4 and free >= 8 * 1024**3 else 1
+    except (AttributeError, IndexError, OSError, ValueError, ZeroDivisionError):
+        return 1
+
+
 def image_plan(data=None):
     if data is None:
         data = read_catalog()
@@ -28,7 +45,9 @@ def image_plan(data=None):
         raise ValueError('Obsolete Docker CI configuration')
     if 'rust' in data and 'ci-workspace-check' in data:
         raise ValueError('Run Rust workspace checks in a declared integration stage')
-    parallelism = data.get('ci-image-parallelism', 1)
+    parallelism = (data['ci-image-parallelism'] if 'ci-image-parallelism' in data else
+                   1 if 'ci-workspace-check' in data or 'rust' in data or len(data['images']) < 2
+                   else image_workers())
     if type(parallelism) is not int or not 1 <= parallelism <= 8:
         raise ValueError('ci-image-parallelism must be an integer from 1 to 8')
     entries = data['images']
