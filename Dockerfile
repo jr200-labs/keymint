@@ -42,6 +42,8 @@ RUN apt-get update \
     && groupadd --gid 1000 keymint \
     && useradd --uid 1000 --gid keymint --no-create-home --shell /usr/sbin/nologin keymint
 
+# The build plan supplies the named artifact context.
+# hadolint ignore=DL3022
 COPY --from=gat-rust-bundle /out/keymint /usr/local/bin/keymint
 
 USER keymint
@@ -49,5 +51,7 @@ RUN --mount=type=bind,from=integration,source=/passed,target=/passed test -f /pa
 ENTRYPOINT ["/usr/local/bin/keymint"]
 CMD ["serve"]
 
+# The build plan supplies the runtime as a named context.
+# hadolint ignore=DL3006
 FROM gat-image AS smoke
 RUN --network=none ["/usr/local/bin/keymint", "version"]
